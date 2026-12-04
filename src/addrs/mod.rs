@@ -71,15 +71,15 @@
 //! addresses in some scenarios, which are meant to serve as
 //! equivalent endpoints for the same service.
 //!
-//! # Address Multiplexing with [Addrs]
+//! # Address Multiplexing with [`Addrs`]
 //!
-//! This module provides [Addrs], which is intended to serve as a
+//! This module provides [`Addrs`], which is intended to serve as a
 //! solution to the issues described above.  `Addrs` is a configurable
 //! address multiplexer, capable of selecting among multiple addresses
-//! based on their past performance using the [addr](AddrMultiplexer::addr)
+//! based on their past performance using the [`addr`](AddrMultiplexer::addr)
 //! function.  Successes and failures can be recorded using the
-//! [success](AddrMultiplexer::success) and
-//! [failure](AddrMultiplexer::failure) functions.  `Addrs` uses an
+//! [`success`](AddrMultiplexer::success) and
+//! [`failure`](AddrMultiplexer::failure) functions.  `Addrs` uses an
 //! internal scoring system based on a combination of the frequency of
 //! success, how recently the address was last used, and a
 //! configurable address preference policy.
@@ -87,21 +87,21 @@
 //! `Addrs` can be configured to acquire addresses from name
 //! resolution, or select from among a static list of addresses.  If
 //! name resolution is used, the list will be periodically refreshed
-//! according to a [ResolverConfig](crate::config::ResolverConfig)
+//! according to a [`ResolverConfig`](crate::config::ResolverConfig)
 //! policy.
 //!
 //! # Intended Use
 //!
-//! [Addrs] is provided primarily as a resource for implementing
+//! [`Addrs`] is provided primarily as a resource for implementing
 //! protocols based on far-link channels.
 //!
-//! For near-link channels, `Addrs` already is used by
-//! [NearConnector](crate::near::NearConnector) instances such as
-//! [TCPNearConnector](crate::near::tcp::TCPNearConnector) to handle
+//! For near-link channels, [`Addrs`] already is used by
+//! [`NearConnector`](crate::near::NearConnector) instances such as
+//! [`TCPNearConnector`](crate::near::tcp::TCPNearConnector) to handle
 //! address multiplexing, using the success and failure of connection
 //! attempts as indicators to report using
-//! [success](AddrMultiplexer::success) and
-//! [failure](AddrMultiplexer::failure).
+//! [`success`](AddrMultiplexer::success) and
+//! [`failure`](AddrMultiplexer::failure).
 //!
 //! Far-link channels, on the other hand, are a more complicated
 //! issue, as it is much harder to detect success and failure of
@@ -113,7 +113,7 @@
 //! channel might "go dark" at some point in the future, which can
 //! only be detected at the protocol level in the general case.
 //!
-//! `Addrs` is therefore provided as one possible mechanism for
+//! [`Addrs`] is therefore provided as one possible mechanism for
 //! dealing with these issues.  It is intended to be used as a
 //! component in a protocol-level solution to the problem of multiple
 //! addresses.
@@ -164,6 +164,11 @@ use crate::resolve::cache::NSNameCachesCtx;
 /// in connection-based protocols, it can refer to successful or
 /// failed connection attempts.  In datagram protocols, "success" and
 /// "failure" are more complicated and protocol-dependent concepts.
+///
+/// # Type Parameters
+///
+/// - `Epochs`: ID generator for "epochs" (a period of time with a
+///   particular set of addresses).
 pub struct AddrMultiplexer<Epochs: Iterator> {
     resolver: MixedResolver<SocketAddr, IPEndpoint>,
     /// The address multiplexer used to select addresses.
@@ -171,6 +176,10 @@ pub struct AddrMultiplexer<Epochs: Iterator> {
 }
 
 /// Address selection result.
+///
+/// # Type Parameters
+///
+/// - `Epoch`: Type of epoch IDs.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct AddrSelectResult<Epoch> {
     /// The selected address.
@@ -184,7 +193,7 @@ pub struct AddrSelectResult<Epoch> {
     epoch: Option<EpochChange<Epoch, SocketAddr, IPEndpointAddr>>
 }
 
-/// Errors that can occur when creating an [AddrMultiplexer].
+/// Errors that can occur when creating an [`AddrMultiplexer`].
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum AddrsError {
     /// Select error.
@@ -197,7 +206,7 @@ pub enum AddrsError {
     StaticAddrsInvalid
 }
 
-/// Errors that can occur when creating an [AddrMultiplexer].
+/// Errors that can occur when creating an [`AddrMultiplexer`].
 #[derive(Clone, Debug)]
 pub enum AddrsCreateError {
     /// Refresh error.
@@ -209,7 +218,7 @@ pub enum AddrsCreateError {
     )
 }
 
-/// [Policy] instance for [SocketAddr]s.
+/// [`Policy`] instance for [`SocketAddr`]s.
 pub struct SocketAddrPolicy {
     /// Whether to prefer IPv6 addresses over IPv4, or the reverse.
     prefer_ipv6: bool,
@@ -256,6 +265,7 @@ impl<Epoch> AddrSelectResult<Epoch> {
         &self.addr
     }
 
+    /// Get the [`IPEndpointAddr`] from which this result was resolved.
     #[inline]
     pub fn endpoint(&self) -> &IPEndpointAddr {
         &self.endpoint
@@ -270,6 +280,16 @@ impl<Epoch> AddrSelectResult<Epoch> {
     }
 
     /// Deconstruct this into the socket address and the epoch change info.
+    ///
+    /// # Return Value
+    ///
+    /// Returns a tuple consisting of the following:
+    ///
+    /// 1. The low-level socket address.
+    ///
+    /// 1. The [`IPEndpointAddr`] from which this was resolved.
+    ///
+    /// 1. The [`EpochChange`], if one happened.
     #[inline]
     pub fn take(
         self
@@ -287,11 +307,25 @@ where
     Epochs: Iterator,
     Epochs::Item: Clone + Eq
 {
-    /// Create an `AddrMultiplexer` from an [IPEndpoint].
+    /// Create an `AddrMultiplexer` from an [`IPEndpoint`].
     ///
     /// This can specify either a static IP address, or a name to be
     /// resolved.  The appropriate variant will be produced for either
     /// case.
+    ///
+    /// # Type Parameters
+    ///
+    /// - `Ctx`: Type of contexts.
+    ///
+    /// # Parameters
+    ///
+    /// - `ctx`: The context.
+    ///
+    /// - `endpoints`: The endpoints to resolve.
+    ///
+    /// - `epochs`: ID generator for epoch IDs.
+    ///
+    /// - `resolve`: Configuration object for the resolver.
     pub fn create<Ctx>(
         ctx: &mut Ctx,
         endpoints: Vec<IPEndpoint>,
@@ -319,6 +353,12 @@ where
     ///
     /// This will increase the likelihood of the address being
     /// selected in the future.
+    ///
+    /// # Parameters
+    ///
+    /// - `addr`: The concrete socket address.
+    ///
+    /// - `original`: The [`IPEndpointAddr`] from which `addr` was resolved.
     #[inline]
     pub fn success(
         &mut self,
@@ -332,6 +372,12 @@ where
     ///
     /// This will decrease the likelihood of the address being
     /// selected in the future.
+    ///
+    /// # Parameters
+    ///
+    /// - `addr`: The concrete socket address.
+    ///
+    /// - `original`: The [`IPEndpointAddr`] from which `addr` was resolved.
     #[inline]
     pub fn failure(
         &mut self,

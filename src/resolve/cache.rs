@@ -27,7 +27,6 @@ use std::net::ToSocketAddrs;
 use std::sync::Arc;
 use std::sync::RwLock;
 use std::sync::Weak;
-use std::sync::mpsc::RecvError;
 use std::thread::Builder;
 use std::thread::JoinHandle;
 use std::time::Duration;
@@ -59,7 +58,7 @@ const WAKER_TOKEN: Token = Token(0);
 
 use crate::config::ThreadedNSNameCachesConfig;
 
-/// Context object that can field an [NSNameCaches] instance.
+/// Context object that can field an [`NSNameCaches`] instance.
 pub trait NSNameCachesCtx {
     /// Exact type of name caches.
     type NameCaches: NSNameCaches;
@@ -73,14 +72,14 @@ pub trait NSNameCaches {
     // ISSUE #6: we will want to make the error an associated type here
     // eventually.
 
-    /// Create an [NSName] for `name` and `port`.
+    /// Create an [`NSName`] for `name` and `port`.
     fn ns_name(
         &self,
         name: String,
         port: u16
     ) -> Result<NSName, NSNameCacheError>;
 
-    /// Convert an [Iterator] over names into a [Vec] of [NSName]s.
+    /// Convert an [`Iterator`] over names into a [`Vec`] of [`NSName`]s.
     #[inline]
     fn ns_names<I>(
         &self,
@@ -122,7 +121,7 @@ pub struct NSName {
 
 /// Shared name resolution caches, without a refresher thread.
 ///
-/// This is a collection of shared caches used to build [NSName]s.
+/// This is a collection of shared caches used to build [`NSName`]s.
 #[derive(Clone)]
 pub struct SharedNSNameCaches {
     /// Name resolution cache.
@@ -131,7 +130,7 @@ pub struct SharedNSNameCaches {
 
 /// Shared name resolution caches, with a refresher thread.
 ///
-/// This is identical to [SharedNSNameCaches], except that a thread
+/// This is identical to [`SharedNSNameCaches`], except that a thread
 /// will be launched to automatically refresh entries in the
 /// background.
 ///
@@ -155,10 +154,15 @@ pub enum NSNameCacheError {
     MutexPoison
 }
 
+/// Errors that can occur creating a [`ThreadedNSNameCaches`].
 #[derive(Debug)]
 pub enum ThreadedNSNameCachesCreateError {
-    Recv { err: RecvError },
-    IO { err: std::io::Error },
+    /// A low-level I/O error occurred.
+    IO {
+        /// The low-level I/O error that occurred.
+        err: std::io::Error
+    },
+    /// Mutex was poisoned.
     MutexPoison
 }
 
@@ -550,6 +554,11 @@ impl Default for SharedNSNameCaches {
 }
 
 impl SharedNSNameCaches {
+    /// Create a `SharedNSNameCaches`.
+    ///
+    /// # Parameters
+    ///
+    /// - `size_hint`: The size hint for the number of cache entries.
     #[inline]
     pub fn create(size_hint: Option<usize>) -> Self {
         match size_hint {
@@ -558,6 +567,7 @@ impl SharedNSNameCaches {
         }
     }
 
+    /// Create a `SharedNSNameCaches`.
     #[inline]
     pub fn new() -> Self {
         SharedNSNameCaches {
@@ -565,6 +575,11 @@ impl SharedNSNameCaches {
         }
     }
 
+    /// Create a `SharedNSNameCaches` with a size hint.
+    ///
+    /// # Parameters
+    ///
+    /// - `size`: The size hint for the number of cache entries.
     #[inline]
     pub fn with_capacity(size: usize) -> Self {
         SharedNSNameCaches {
@@ -868,9 +883,6 @@ impl Display for ThreadedNSNameCachesCreateError {
         f: &mut Formatter<'_>
     ) -> Result<(), Error> {
         match self {
-            ThreadedNSNameCachesCreateError::Recv { err } => {
-                write!(f, "{}", err)
-            }
             ThreadedNSNameCachesCreateError::IO { err } => write!(f, "{}", err),
             ThreadedNSNameCachesCreateError::MutexPoison => {
                 write!(f, "mutex poisoned")

@@ -22,32 +22,6 @@
 //! configuration information.  Each of these types has a YAML format,
 //! which can be parsed using `yaml_serde`, thus allowing
 //! configurations to be easily loaded from text files.
-//!
-//! # Near-Link Configurations
-//!
-//! The following is a list of the different types of near-link
-//! channel configuration structures provided by this module:
-//!
-//! - Flexible, nested channels: provided by [CompoundNearAcceptorConfig] and
-//!   [CompoundNearConnectorConfig]
-//! - TCP channels: provided by [TCPNearAcceptorConfig] and
-//!   [TCPNearConnectorConfig]
-//! - Unix domain socket channels: provided by [UnixNearChannelConfig] and
-//!   [UnixNearConnectorConfig]
-//! - Transport-Layer Security (TLS) channels: provided by
-//!   [TLSNearAcceptorConfig] and [TLSNearConnectorConfig]
-//! - SOCKS5 proxied channels: provided by [SOCKS5ConnectConfig]
-//!
-//! # Far-Link Configurations
-//!
-//! The following is a list of the different types of far-link
-//! channel configuration structures provided by this module:
-//!
-//! - UDP channels: provided by [UDPFarChannelConfig]
-//! - Unix domain datagram socket channels: provided by [UnixFarChannelConfig]
-//! - Datagram Transport-Layer Security (DTLS) channels: provided by
-//!   [DTLSFarChannelConfig]
-//! - SOCKS5 UDP association proxied channels: provided by [SOCKS5AssocConfig]
 use std::convert::TryFrom;
 use std::fmt::Display;
 use std::fmt::Error;
@@ -87,7 +61,7 @@ pub mod tls;
 
 /// Address kind selectors.
 ///
-/// These are used to filter for address types in [AddrsConfig].
+/// These are used to filter for address types in [`AddrsConfig`].
 #[derive(Clone, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd)]
 #[serde(untagged)]
 #[serde(try_from = "&'_ str")]
@@ -106,19 +80,19 @@ pub enum AddrKind {
 ///
 /// This controls how often DNS names are resolved, how retries work,
 /// and what the address preference is.  This is used primarily to
-/// configure a [Resolver](crate::resolve::Resolver).
+/// configure a [`Resolver`](crate::resolve::Resolver).
 ///
 /// # YAML Format
 ///
 /// The YAML format has two fields, one of which is flattened.  There
-/// is also a [Default] instance, which provides default values.  The
+/// is also a [`Default`] instance, which provides default values.  The
 /// fields are:
 ///
-/// - `addr-policy`: A list (in order of preference) of [AddrKind]s, indicating
+/// - `addr-policy`: A list (in order of preference) of [`AddrKind`]s, indicating
 ///   what address types are allowed.  The default is to allow both IPv6 and
 ///   IPv4, preferring IPv6.
 ///
-/// - `resolver`: A [ResolverConfig] structure, which is flattened.
+/// - `resolver`: A [`ResolverConfig`] structure, which is flattened.
 ///
 /// ## Examples
 ///
@@ -151,9 +125,9 @@ pub struct AddrsConfig {
 ///
 /// The YAML format has four fields:
 ///
-///  - `channels`: An array of [ChannelRegistryEntryConfig] structures.
+///  - `channels`: An array of [`ChannelRegistryEntryConfig`] structures.
 ///
-///  - `default-resolve`: An [AddrsConfig] structure.  This is optional, and set
+///  - `default-resolve`: An [`AddrsConfig`] structure.  This is optional, and set
 ///    to the default value if not present.
 ///
 ///  - `default-flows-params`: A configuration object for creating the type of
@@ -161,14 +135,14 @@ pub struct AddrsConfig {
 ///    the default value if not present.
 ///
 ///  - `default-transform-params`: A configuration object for creating the type
-///    of base [DatagramXfrm](constellation_common::net::DatagramXfrm) used to
+///    of base [`DatagramXfrm`](constellation_common::net::DatagramXfrm) used to
 ///    create flows.  This is optional, and set to the default value if not
 ///    present.
 ///
 /// ## Examples
 ///
 /// The following is an example of registry with two entries, with the
-/// channel type being configured by a [CompoundFarChannelConfig]:
+/// channel type being configured by a [`CompoundFarChannelConfig`]:
 ///
 /// ```yaml
 /// channels:
@@ -228,7 +202,7 @@ where
 /// ## Examples
 ///
 /// The following is an example of a single entry, with the channel
-/// type being configured by a [CompoundFarChannelConfig]:
+/// type being configured by a [`CompoundFarChannelConfig`]:
 ///
 /// ```yaml
 /// id: "example"
@@ -273,20 +247,20 @@ where
 }
 
 /// Creation parameters for
-/// [CompoundFarChannelXfrm](crate::far::compound::CompoundFarChannelXfrm)
+/// [`CompoundFarChannelXfrm`](crate::far::compound::CompoundFarChannelXfrm)
 /// instances.
 ///
 /// This specifies the creation parameters used for the base-level
-/// [DatagramXfrm](constellation_common::net::DatagramXfrm) instances
+/// [`DatagramXfrm`](constellation_common::net::DatagramXfrm) instances
 /// used in
-/// [CompoundFarChannelXfrm](crate::far::compound::CompoundFarChannelXfrm).
+/// [`CompoundFarChannelXfrm`](crate::far::compound::CompoundFarChannelXfrm).
 /// In most ordinary use, the default value of this configuration
 /// object will be used, and no configuration information will need to
 /// be provided.
 ///
 /// In more elaborate uses, this object allows different configuration
 /// parameters to be provided for
-/// [DatagramXfrm](constellation_common::net::DatagramXfrm) instances
+/// [`DatagramXfrm`](constellation_common::net::DatagramXfrm) instances
 /// underlying Unix datagram and UDP channels.  This allows the
 /// base-level transforms to be customized to each channel type.
 ///
@@ -295,11 +269,11 @@ where
 /// The YAML format has two fields, both of which have default values:
 ///
 ///  - `unix`: Creation parameters for the
-///    [DatagramXfrm](constellation_common::net::DatagramXfrm) instance used for
+///    [`DatagramXfrm`](constellation_common::net::DatagramXfrm) instance used for
 ///    Unix socket channels.
 ///
 ///  - `udp`: Creation parameters for the
-///    [DatagramXfrm](constellation_common::net::DatagramXfrm) instance used for
+///    [`DatagramXfrm`](constellation_common::net::DatagramXfrm) instance used for
 ///    UDP socket channels.
 #[derive(Clone, Debug, Deserialize, PartialEq, PartialOrd, Serialize)]
 #[serde(rename = "xfrm-params")]
@@ -312,19 +286,23 @@ pub struct CompoundXfrmCreateParam<Unix, UDP> {
     udp: UDP
 }
 
+/// Channel parameters for
+/// [`CompoundNearConnector`](crate::near::compound::CompoundNearConnector).
 #[derive(
     Clone, Debug, Deserialize, Eq, Hash, PartialEq, PartialOrd, Serialize,
 )]
 #[serde(rename_all = "kebab-case")]
 #[serde(untagged)]
 pub enum CompoundNearConnectorParam {
+    /// Parameters for TLS connectors
     TLS {
+        /// The TLS parameters.
         tls: Box<TLSParam<Option<CompoundNearConnectorParam>>>
     }
 }
 
 /// Endpoint for
-/// [CompoundFarChannel](crate::far::compound::CompoundFarChannel)s.
+/// [`CompoundFarChannel`](crate::far::compound::CompoundFarChannel)s.
 ///
 /// # YAML Format
 ///
@@ -332,7 +310,7 @@ pub enum CompoundNearConnectorParam {
 ///
 ///  - `unix`: A path to a Unix socket.
 ///
-///  - `ip`: An [IPEndpoint] structure.
+///  - `ip`: An [`IPEndpoint`] structure.
 #[derive(
     Clone, Debug, Eq, Deserialize, Hash, PartialEq, PartialOrd, Serialize,
 )]
@@ -351,43 +329,62 @@ pub enum CompoundFarEndpoint {
     }
 }
 
-/// Peer addresses that can occur in [CompoundFarIPChannel]s.
+// XXX probably rename these types
+
+/// Peer addresses that can occur in
+/// [`CompoundFarIPChannel`](crate::far::compound::CompoundFarIPChannel)s.
 #[derive(
     Clone, Debug, Eq, Deserialize, Hash, PartialEq, PartialOrd, Serialize,
 )]
 #[serde(untagged)]
 pub enum CompoundFarIPChannelXfrmPeerAddr {
+    /// UDP socket addresses.
     UDP {
+        /// The concrete socket address.
         udp: SocketAddr
     },
+    /// SOCKS5 endpoints.
     #[cfg(feature = "socks5")]
     SOCKS5 {
+        /// The connection endpoint.
         socks5: IPEndpoint
     }
 }
 
-/// Peer addresses that can occur in [CompoundFarChannel]s.
+/// Peer addresses that can occur in
+/// [`CompoundFarChannel`](crate::far::compound::CompoundFarChannel)s.
 #[derive(
     Clone, Debug, Eq, Deserialize, Hash, PartialEq, PartialOrd, Serialize,
 )]
 #[serde(untagged)]
 pub enum CompoundFarChannelXfrmPeerAddr {
     #[cfg(feature = "unix")]
+    /// Unix socket address.
     Unix {
         #[serde(rename = "unix-datagram")]
+        /// The path to the Unix socket.
         unix: UnixSocketPath
     },
+    /// IP address configuration.
     IP {
+        /// The IP address configuration.
         #[serde(flatten)]
         ip: CompoundFarIPChannelXfrmPeerAddr
     }
 }
 
+/// [`Negotiator`](constellation_common::net::Negotiatior) parameter for
+/// [`CompoundFarChannel`](crate::far::compound::CompoundFarChannel).
 #[derive(Clone, Debug, Deserialize, Eq, Hash, Serialize, PartialEq)]
 #[serde(untagged)]
 pub enum CompoundOutboundNegotiatorParam {
+    /// Empty negotiation parameter for all other types.
     Basic,
+    /// Negotiator parameters for DTLS sessions.
+    ///
+    /// This can set the verification endpoint.
     DTLS {
+        /// The DTLS negotiation parameters.
         dtls: Box<DTLSOutboundParam<CompoundOutboundNegotiatorParam>>
     }
 }
@@ -398,27 +395,23 @@ pub enum CompoundOutboundNegotiatorParam {
 /// IP-based protocols (no Unix sockets).  It is not configured
 /// directly, and instead exists for deriving configurations as part
 /// of the operation of
-/// [SOCKS5FarChannel](crate::far::socks5::SOCKS5FarChannel).  The
+/// [`SOCKS5FarChannel`](crate::far::socks5::SOCKS5FarChannel).  The
 /// following channel types are supported:
 ///
-/// - [UDPFarChannel](crate::far::udp::UDPFarChannel)
-/// - [DTLSFarChannel](crate::far::dtls::DTLSFarChannel)
-/// - [SOCKS5FarChannel](crate::far::socks5::SOCKS5FarChannel)
+/// - [`UDPFarChannel`](crate::far::udp::UDPFarChannel)
+///
+/// - [`DTLSFarChannel`](crate::far::dtls::DTLSFarChannel)
+///
+/// - [`SOCKS5FarChannel`](crate::far::socks5::SOCKS5FarChannel)
 #[derive(Clone, Debug, Deserialize, PartialEq, PartialOrd, Serialize)]
 #[serde(untagged)]
 pub enum CompoundFarIPChannelConfig {
     /// UDP Channel.
-    ///
-    /// The service will run separately, and will communicate via a
-    /// UDP connection.
     UDP {
         /// UDP socket configuration.
         udp: UDPFarChannelConfig
     },
     /// DTLS channel.
-    ///
-    /// The service will run separately, and will communicate via a
-    /// DTLS connection.
     #[serde(rename_all = "kebab-case")]
     DTLS {
         /// DTLS session negotiation configuration.
@@ -440,15 +433,18 @@ pub enum CompoundFarIPChannelConfig {
 /// Compound far-link channel configuration.
 ///
 /// This represents the configuration for
-/// [CompoundFarChannel](crate::far::compound::CompoundFarChannel)s.  These
+/// [`CompoundFarChannel`](crate::far::compound::CompoundFarChannel)s.  These
 /// allow any of the far-link channel types provided by this package
 /// to be configured using a single interface.  This includes the
 /// following channel types:
 ///
-/// - [UnixFarChannel](crate::far::unix::UnixFarChannel)
-/// - [UDPFarChannel](crate::far::udp::UDPFarChannel)
-/// - [DTLSFarChannel](crate::far::dtls::DTLSFarChannel)
-/// - [SOCKS5FarChannel](crate::far::socks5::SOCKS5FarChannel)
+/// - [`UnixFarChannel`](crate::far::unix::UnixFarChannel)
+///
+/// - [`UDPFarChannel`](crate::far::udp::UDPFarChannel)
+///
+/// - [`DTLSFarChannel`](crate::far::dtls::DTLSFarChannel)
+///
+/// - [`SOCKS5FarChannel`](crate::far::socks5::SOCKS5FarChannel)
 ///
 /// Compound far-links can also be configured recursively, allowing
 /// for arbitrarily-complex nested channel configurations.
@@ -458,21 +454,21 @@ pub enum CompoundFarIPChannelConfig {
 /// The YAML format has four options, each corresponding to the four
 /// different channel types:
 ///
-/// - `unix-datagram`: Contains a [UnixFarChannelConfig], and creates a
-///   [UnixFarChannel](crate::far::unix::UnixFarChannel).
+/// - `unix-datagram`: Contains a [`UnixFarChannelConfig`], and creates a
+///   [`UnixFarChannel`](crate::far::unix::UnixFarChannel).
 ///
-/// - `udp`: Contains a [UDPFarChannelConfig], and creates a
-///   [UDPFarChannel](crate::far::udp::UDPFarChannel).
+/// - `udp`: Contains a [`UDPFarChannelConfig`], and creates a
+///   [`UDPFarChannel`](crate::far::udp::UDPFarChannel).
 ///
-/// - `dtls`: Contains a [DTLSFarChannelConfig], and creates a
-///   [DTLSFarChannel](crate::far::dtls::DTLSFarChannel).  The underlying
+/// - `dtls`: Contains a [`DTLSFarChannelConfig`], and creates a
+///   [`DTLSFarChannel`](crate::far::dtls::DTLSFarChannel).  The underlying
 ///   channel configuration of this structure is another instance of
 ///   `CompoundFarConnectorConfig`.
 ///
-/// - `socks5-udp`: Contains a [SOCKS5AssocConfig], and creates a
-///   [SOCKS5FarChannel](crate::far::socks5::SOCKS5FarChannel).  The channel
+/// - `socks5-udp`: Contains a [`SOCKS5AssocConfig`], and creates a
+///   [`SOCKS5FarChannel`](crate::far::socks5::SOCKS5FarChannel).  The channel
 ///   configuration under the `proxy` of this structure is an instance of
-///   [CompoundNearConnectorConfig].
+///   [`CompoundNearConnectorConfig`].
 ///
 /// ## Examples
 ///
@@ -650,6 +646,12 @@ pub enum CompoundFarChannelConfig {
     }
 }
 
+/// Endpoint address for
+/// [`CompoundNearConnector`](crate::near::compound::CompoundNearConnector).
+///
+/// This determines the address to which a
+/// [`CompoundNearConnector`](crate::near::compound::CompoundNearConnector)
+/// connects.
 #[derive(
     Clone, Debug, Eq, Deserialize, Hash, PartialEq, PartialOrd, Serialize,
 )]
@@ -671,14 +673,16 @@ pub enum CompoundNearEndpoint {
 /// Compound server-side near-link configuration.
 ///
 /// This represents the configuration for
-/// [CompoundNearAcceptor](crate::near::compound::CompoundNearAcceptor)s.
+/// [`CompoundNearAcceptor`](crate::near::compound::CompoundNearAcceptor)s.
 /// These allow any of the server-side near-link channel types
 /// provided by this package to be configured as a near-link acceptor.
 /// This includes the following channel types:
 ///
-/// - [UnixNearAcceptor](crate::near::unix::UnixNearAcceptor)
-/// - [TCPNearAcceptor](crate::near::tcp::TCPNearAcceptor)
-/// - [TLSNearAcceptor](crate::near::tls::TLSNearAcceptor)
+/// - [`UnixNearAcceptor`](crate::near::unix::UnixNearAcceptor)
+///
+/// - [`TCPNearAcceptor`](crate::near::tcp::TCPNearAcceptor)
+///
+/// - [`TLSNearAcceptor`](crate::near::tls::TLSNearAcceptor)
 ///
 /// Compound near-links can also be configured recursively, allowing
 /// for arbitrarily-complex nested channel configurations.
@@ -695,14 +699,14 @@ pub enum CompoundNearEndpoint {
 /// The YAML format has four options, each corresponding to the four
 /// different channel types:
 ///
-/// - `unix-stream`: Contains a [UnixNearChannelConfig], and creates a
-///   [UnixNearAcceptor](crate::near::unix::UnixNearAcceptor).
+/// - `unix-stream`: Contains a [`UnixNearChannelConfig`], and creates a
+///   [`UnixNearAcceptor`](crate::near::unix::UnixNearAcceptor).
 ///
-/// - `tcp`: Contains a [TCPNearAcceptorConfig], and creates a
-///   [TCPNearAcceptor](crate::near::tcp::TCPNearAcceptor).
+/// - `tcp`: Contains a [`TCPNearAcceptorConfig`], and creates a
+///   [`TCPNearAcceptor`](crate::near::tcp::TCPNearAcceptor).
 ///
-/// - `tls`: Contains a [TLSNearAcceptorConfig], and creates a
-///   [TLSNearAcceptor](crate::near::tls::TLSNearAcceptor).  The underlying
+/// - `tls`: Contains a [`TLSNearAcceptorConfig`], and creates a
+///   [`TLSNearAcceptor`](crate::near::tls::TLSNearAcceptor).  The underlying
 ///   channel configuration of this structure is another instance of
 ///   `CompoundNearAcceptorConfig`.
 ///
@@ -769,15 +773,18 @@ pub enum CompoundNearAcceptorConfig<TLS: TLSLoadServer> {
 /// Compound client-side near-link configuration.
 ///
 /// This represents the configuration for
-/// [CompoundNearConnector](crate::near::compound::CompoundNearConnector)s.
+/// [`CompoundNearConnector`](crate::near::compound::CompoundNearConnector)s.
 /// These allow any of the client-side near-link channel types
 /// provided by this package to be configured as a near-link
 /// connector.  This includes the following channel types:
 ///
-/// - [UnixNearConnector](crate::near::unix::UnixNearConnector)
-/// - [TCPNearConnector](crate::near::tcp::TCPNearConnector)
-/// - [TLSNearConnector](crate::near::tls::TLSNearConnector)
-/// - [SOCKS5NearConnector](crate::near::socks5::SOCKS5NearConnector)
+/// - [`UnixNearConnector`](crate::near::unix::UnixNearConnector)
+///
+/// - [`TCPNearConnector`](crate::near::tcp::TCPNearConnector)
+///
+/// - [`TLSNearConnector`](crate::near::tls::TLSNearConnector)
+///
+/// - [`SOCKS5NearConnector`](crate::near::socks5::SOCKS5NearConnector)
 ///
 /// Compound near-links can also be configured recursively, allowing
 /// for arbitrarily-complex nested channel configurations.
@@ -787,19 +794,19 @@ pub enum CompoundNearAcceptorConfig<TLS: TLSLoadServer> {
 /// The YAML format has four options, each corresponding to the four
 /// different channel types:
 ///
-/// - `unix-stream`: Contains a [UnixNearConnectorConfig], and creates a
-///   [UnixNearConnector](crate::near::unix::UnixNearConnector).
+/// - `unix-stream`: Contains a [`UnixNearConnectorConfig`], and creates a
+///   [`UnixNearConnector`](crate::near::unix::UnixNearConnector).
 ///
-/// - `tcp`: Contains a [TCPResolvingNearConnectorConfig], and creates a
-///   [TCPResolvingNearConnector](crate::near::tcp::TCPResolvingNearConnector).
+/// - `tcp`: Contains a [`TCPResolvingNearConnectorConfig`], and creates a
+///   [`TCPResolvingNearConnector`](crate::near::tcp::TCPResolvingNearConnector).
 ///
-/// - `tls`: Contains a [TLSNearConnectorConfig], and creates a
-///   [TLSNearConnector](crate::near::tls::TLSNearConnector).  The underlying
+/// - `tls`: Contains a [`TLSNearConnectorConfig`], and creates a
+///   [`TLSNearConnector`](crate::near::tls::TLSNearConnector).  The underlying
 ///   channel configuration of this structure is another instance of
 ///   `CompoundNearConnectorConfig`.
 ///
-/// - `socks5-tcp`: Contains a [SOCKS5ConnectConfig], and creates a
-///   [SOCKS5NearConnector](crate::near::socks5::SOCKS5NearConnector). The
+/// - `socks5-tcp`: Contains a [`SOCKS5ConnectConfig`], and creates a
+///   [`SOCKS5NearConnector`](crate::near::socks5::SOCKS5NearConnector). The
 ///   channel configuration under the `proxy` of this structure is another
 ///   instance of `CompoundNearConnectorConfig`.
 ///
@@ -954,15 +961,18 @@ where
 /// Compound client-side near-link partial configuration.
 ///
 /// This represents the configuration for
-/// [CompoundNearConnector](crate::near::compound::CompoundNearConnector)s.
+/// [`CompoundNearConnector`](crate::near::compound::CompoundNearConnector)s.
 /// These allow any of the client-side near-link channel types
 /// provided by this package to be configured as a near-link
 /// connector.  This includes the following channel types:
 ///
-/// - [UnixNearConnector](crate::near::unix::UnixNearConnector)
-/// - [TCPNearConnector](crate::near::tcp::TCPNearConnector)
-/// - [TLSNearConnector](crate::near::tls::TLSNearConnector)
-/// - [SOCKS5NearConnector](crate::near::socks5::SOCKS5NearConnector)
+/// - [`UnixNearConnector`](crate::near::unix::UnixNearConnector)
+///
+/// - [`TCPNearConnector`](crate::near::tcp::TCPNearConnector)
+///
+/// - [`TLSNearConnector`](crate::near::tls::TLSNearConnector)
+///
+/// - [`SOCKS5NearConnector`](crate::near::socks5::SOCKS5NearConnector)
 ///
 /// Compound near-links can also be configured recursively, allowing
 /// for arbitrarily-complex nested channel configurations.
@@ -972,19 +982,19 @@ where
 /// The YAML format has four options, each corresponding to the four
 /// different channel types:
 ///
-/// - `unix-stream`: Contains a [UnixNearConnectorPartialConfig], and creates a
-///   [UnixNearConnector](crate::near::unix::UnixNearConnector).
+/// - `unix-stream`: Contains a [`UnixNearConnectorPartialConfig`], and creates a
+///   [`UnixNearConnector`](crate::near::unix::UnixNearConnector).
 ///
-/// - `tcp`: Contains a [TCPResolvingNearConnectorPartialConfig], and creates a
-///   [TCPResolvingNearConnector](crate::near::tcp::TCPResolvingNearConnector).
+/// - `tcp`: Contains a [`TCPResolvingNearConnectorPartialConfig`], and creates a
+///   [`TCPResolvingNearConnector`](crate::near::tcp::TCPResolvingNearConnector).
 ///
-/// - `tls`: Contains a [TLSNearConnectorConfig], and creates a
-///   [TLSNearConnector](crate::near::tls::TLSNearConnector).  The underlying
+/// - `tls`: Contains a [`TLSNearConnectorConfig`], and creates a
+///   [`TLSNearConnector`](crate::near::tls::TLSNearConnector).  The underlying
 ///   channel configuration of this structure is another instance of
 ///   `CompoundNearConnectorPartialConfig`.
 ///
-/// - `socks5-tcp`: Contains a [SOCKS5ConnectConfig], and creates a
-///   [SOCKS5NearConnector](crate::near::socks5::SOCKS5NearConnector). The
+/// - `socks5-tcp`: Contains a [`SOCKS5ConnectConfig`], and creates a
+///   [`SOCKS5NearConnector`](crate::near::socks5::SOCKS5NearConnector). The
 ///   channel configuration under the `proxy` of this structure is another
 ///   instance of `CompoundNearConnectorPartialConfig`.
 ///
@@ -1132,15 +1142,18 @@ pub enum CompoundResolvingNearConnectorPartialConfig<TLS: TLSLoadClient> {
 /// Compound client-side near-link partial configuration.
 ///
 /// This represents the configuration for
-/// [CompoundNearConnector](crate::near::compound::CompoundNearConnector)s.
+/// [`CompoundNearConnector`](crate::near::compound::CompoundNearConnector)s.
 /// These allow any of the client-side near-link channel types
 /// provided by this package to be configured as a near-link
 /// connector.  This includes the following channel types:
 ///
-/// - [UnixNearConnector](crate::near::unix::UnixNearConnector)
-/// - [TCPNearConnector](crate::near::tcp::TCPNearConnector)
-/// - [TLSNearConnector](crate::near::tls::TLSNearConnector)
-/// - [SOCKS5NearConnector](crate::near::socks5::SOCKS5NearConnector)
+/// - [`UnixNearConnector`](crate::near::unix::UnixNearConnector)
+///
+/// - [`TCPNearConnector`](crate::near::tcp::TCPNearConnector)
+///
+/// - [`TLSNearConnector`](crate::near::tls::TLSNearConnector)
+///
+/// - [`SOCKS5NearConnector`](crate::near::socks5::SOCKS5NearConnector)
 ///
 /// Compound near-links can also be configured recursively, allowing
 /// for arbitrarily-complex nested channel configurations.
@@ -1150,19 +1163,19 @@ pub enum CompoundResolvingNearConnectorPartialConfig<TLS: TLSLoadClient> {
 /// The YAML format has four options, each corresponding to the four
 /// different channel types:
 ///
-/// - `unix-stream`: Contains a [UnixNearConnectorPartialConfig], and creates a
-///   [UnixNearConnector](crate::near::unix::UnixNearConnector).
+/// - `unix-stream`: Contains a [`UnixNearConnectorPartialConfig`], and creates a
+///   [`UnixNearConnector`](crate::near::unix::UnixNearConnector).
 ///
-/// - `tcp`: Contains a [TCPNearConnectorPartialConfig], and creates a
-///   [TCPNearConnector](crate::near::tcp::TCPNearConnector).
+/// - `tcp`: Contains a [`TCPNearConnectorPartialConfig`], and creates a
+///   [`TCPNearConnector`](crate::near::tcp::TCPNearConnector).
 ///
-/// - `tls`: Contains a [TLSNearConnectorConfig], and creates a
-///   [TLSNearConnector](crate::near::tls::TLSNearConnector).  The underlying
+/// - `tls`: Contains a [`TLSNearConnectorConfig`], and creates a
+///   [`TLSNearConnector`](crate::near::tls::TLSNearConnector).  The underlying
 ///   channel configuration of this structure is another instance of
 ///   `CompoundNearConnectorPartialConfig`.
 ///
-/// - `socks5-tcp`: Contains a [SOCKS5ConnectConfig], and creates a
-///   [SOCKS5NearConnector](crate::near::socks5::SOCKS5NearConnector). The
+/// - `socks5-tcp`: Contains a [`SOCKS5ConnectConfig`], and creates a
+///   [`SOCKS5NearConnector`](crate::near::socks5::SOCKS5NearConnector). The
 ///   channel configuration under the `proxy` of this structure is another
 ///   instance of `CompoundNearConnectorPartialConfig`.
 ///
@@ -1318,10 +1331,10 @@ pub enum CompoundNearConnectorPartialConfig<TLS: TLSLoadClient> {
 ///
 /// The YAML format has two groups of fields:
 ///
-/// - A [TLSChannelConfig] structure with [TLSPeerConfig] as its `TLS`
+/// - A [`TLSChannelConfig`] structure with [TLSPeerConfig] as its `TLS`
 ///   parameter, which is flattened.
 ///
-/// - An optional [Retry] configuration, describing how to retry failed
+/// - An optional [`Retry`] configuration, describing how to retry failed
 ///   negotiation attempts.
 ///
 /// ## Examples
@@ -1331,7 +1344,7 @@ pub enum CompoundNearConnectorPartialConfig<TLS: TLSLoadClient> {
 /// ### Full Specification
 ///
 /// The following is an example of the YAML format with a
-/// [UDPFarChannelConfig] as the underlying channel configuration
+/// [`UDPFarChannelConfig`] as the underlying channel configuration
 /// with all fields represented:
 ///
 /// ```yaml
@@ -1379,6 +1392,25 @@ pub struct DTLSFarChannelConfig<Inner> {
     tls: TLSChannelConfig<TLSPeerConfig, Inner>
 }
 
+/// [`Negotiator`](constellation_common::net::Negotiatior) parameter for
+/// [`DTLSFarChannel`](crate::far::dtls::DTLSFarChannel).
+///
+/// # YAML Format
+///
+/// The YAML format has two fields, both one of which is madatory:
+///
+/// - `verify-endpoint`: The verification endpoint for DTLS sesssions.
+///
+/// - `inner`: The inner channel's outbound negotiation parameters.
+///   This field is optional
+///
+/// # Examples
+///
+/// The following example is a minimal configuration setting a verify
+/// endpoint:
+/// ```yaml
+/// verify-endpoint: example.com
+/// ```
 #[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
 #[serde(rename = "dtls-param")]
 #[serde(rename_all = "kebab-case")]
@@ -1388,6 +1420,38 @@ pub struct DTLSOutboundParam<Inner> {
     inner: Inner
 }
 
+/// Configuration object for a [`Flows`](crate::far::flows::Flows).
+///
+/// This provides size hints for various buffers in
+/// [`Flows`](crate::far::flows::Flows).
+///
+/// # YAML Format
+///
+/// The YAML format contains four fields, only one of which is mandatory:
+///
+/// - `msg-size`: The maximum size of messages.
+///
+/// - `buf-size`: The size hint for the message backlog.
+///
+/// - `num-flows`: The expected number of flows live at any point.
+///
+/// - `num-negotiations`: The expected number of negotiations live at
+///   any point.
+///
+/// # Examples
+///
+/// The following is a minimal example:
+/// ```yaml
+/// msg-size: 1500
+/// ```
+///
+/// The following is an example with all fields:
+/// ```yaml
+/// msg-size: 1500
+/// buf-size: 1024
+/// num-flows: 32
+/// num-negotiations: 32
+/// ```
 #[derive(Clone, Debug, Deserialize, PartialEq, PartialOrd, Serialize)]
 #[serde(rename = "dtls")]
 #[serde(rename_all = "kebab-case")]

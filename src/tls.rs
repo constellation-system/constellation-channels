@@ -16,6 +16,8 @@
 // License along with this program.  If not, see
 // <https://www.gnu.org/licenses/>.
 
+//! Common utilities for implementing TLS and DTLS channels.
+
 use std::fmt::Display;
 use std::fmt::Formatter;
 use std::io::Read;

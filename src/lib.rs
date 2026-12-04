@@ -32,23 +32,21 @@
 //!
 //! Channels are configurable; each channel type has an associated
 //! configuration object that can be parsed from YAML using
-//! `serde_yaml`.  This allows channels to be easily created from
+//! `yaml_serde`.  This allows channels to be easily created from
 //! information in configuration files.
 //!
 //! # Near vs. Far Channels
 //!
 //! Channels provided by this package come in two varieties:
 //!
-//!  - **Far**: "Far" channels represent unreliable datagram communications over
+//!  - [`far`]: "Far" channels represent unreliable datagram communications over
 //!    an uncooperative network.  The common example is UDP commuincations.  Far
-//!    channels are intended for general network communications.  See the [far]
-//!    module for more details.
+//!    channels are intended for general network communications.
 //!
-//!  - **Near**: "Near" channels represent reliable, connection-based stream
+//!  - [`near`]: "Near" channels represent reliable, connection-based stream
 //!    protocols over generally reliable networks.  The common example is TCP
 //!    commuincations.  Near channels are intended for "local" connections, or
-//!    for a friendly network environment. See the [near] module for more
-//!    details.
+//!    for a friendly network environment.
 pub mod addrs;
 pub mod channels;
 pub mod config;
