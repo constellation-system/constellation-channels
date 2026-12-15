@@ -16,9 +16,9 @@
 // License along with this program.  If not, see
 // <https://www.gnu.org/licenses/>.
 
-//! Far-link channels over UDP sockets.
+//! Far channels over UDP sockets.
 //!
-//! This module provides a [FarChannel] implementation over UDP
+//! This module provides a [`FarChannel`] implementation over UDP
 //! sockets.  Note that traffic communicated in this way are neither
 //! authenticated nor secure inherently.
 
@@ -62,9 +62,9 @@ use crate::far::FarChannelXfrm;
 use crate::far::flows::BufferedFlow;
 use crate::resolve::cache::NSNameCachesCtx;
 
-/// A UDP-based far-link channel.
+/// A UDP-based far channel.
 ///
-/// This is a [FarChannel] instance that communicates over the UDP
+/// This is a [`FarChannel`] instance that communicates over the UDP
 /// protocol.  Communications over this channel are unauthenticated
 /// and unprotected, unless another layer is used to secure the
 /// channel.
@@ -72,13 +72,13 @@ use crate::resolve::cache::NSNameCachesCtx;
 /// # Usage
 ///
 /// The primary use of a `UDPFarChannel` takes place through its
-/// [FarChannel] instance.
+/// [`FarChannel`] instance.
 ///
 /// ## Configuration and Creation
 ///
-/// A `UDPFarChannel` is created using the [new](FarChannelCreate::new)
-/// function from its [FarChannel] instance.  This function takes a
-/// [UDPFarChannelConfig] as its principal argument, which supplies
+/// A `UDPFarChannel` is created using the [`create`](FarChannelCreate::create)
+/// function from its [`FarChannel`] instance.  This function takes a
+/// [`UDPFarChannelConfig`] as its principal argument, which supplies
 /// all configuration information.
 ///
 /// ### Example
@@ -106,17 +106,17 @@ pub struct UDPFarChannel {
     bind: SocketAddr
 }
 
-/// Wrapper around a [UdpSocket].
+/// Wrapper around a [`UdpSocket`].
 ///
 /// This is primarily to prevent ambiguities between functions native
-/// to [UdpSocket] and equivalent ones provided by [Socket], [Send],
-/// and [Receiver].
+/// to [`UdpSocket`] and equivalent ones provided by [`Socket`], [`Send`],
+/// and [`Receiver`].
 pub struct UDPFarSocket {
     unsafe_allow_ip_addr_creds: bool,
     socket: UdpSocket
 }
 
-/// Base-level transformer for [UDPFarChannel]s.
+/// Base-level transformer for [`UDPFarChannel`]s.
 pub struct UDPDatagramXfrm<Addr>
 where
     SocketAddr: TryFrom<Addr>,

@@ -16,14 +16,13 @@
 // License along with this program.  If not, see
 // <https://www.gnu.org/licenses/>.
 
-//! Near-link channels over Unix domain sockets.
+//! Near channels over Unix domain sockets.
 //!
-//! This module provides a [NearChannel] and
-//! [NearConnector](crate::near::NearConnector) implementation over
-//! Unix domain stream sockets.  These are an interprocess
-//! communication mechanism available on most Unix-type operating
-//! systems that resemble TCP-like functionality, but are strictly
-//! local to a machine.
+//! This module provides a [`NearChannel`] and [`NearConnector`]
+//! implementation over Unix domain stream sockets.  These are an
+//! interprocess communication mechanism available on most Unix-type
+//! operating systems that resemble TCP-like functionality, but are
+//! strictly local to a machine.
 //!
 //! # Unix Domain Sockets
 //!
@@ -42,17 +41,17 @@
 //! misconfigure a Unix socket to allow connections from machines
 //! other than `localhost`, thus avoiding a potential security issue.
 //!
-//! # Near-Links Over Unix Sockets
+//! # Near Channels Over Unix Sockets
 //!
-//! The [UnixNearAcceptor] and [UnixNearConnector] types provide the means to
-//! use Unix domain sockets within the near-link framework.
-//! [UnixNearAcceptor]s can be used to listen on a Unix socket, creating
-//! the socket when the `NearAcceptor` is created, and deleting it
-//! when it is dropped.  [UnixNearConnector]s can be used to connect to
-//! Unix sockets, and will automatically retry connections if one
-//! cannot be established.  In this way, Unix sockets can be easily
-//! substituted in place of TCP sockets connecting to or listening on
-//! `localhost`.
+//! The [`UnixNearAcceptor`] and [`UnixNearConnector`] types provide
+//! the means to use Unix domain sockets within the near channel
+//! framework.  [`UnixNearAcceptor`]s can be used to listen on a Unix
+//! socket, creating the socket when the [`UnixNearAcceptor`] is created,
+//! and deleting it when it is dropped.  [`UnixNearConnector`]s can be
+//! used to connect to Unix sockets, and will automatically retry
+//! connections if one cannot be established.  In this way, Unix
+//! sockets can be easily substituted in place of TCP sockets
+//! connecting to or listening on `localhost`.
 
 use std::convert::Infallible;
 use std::convert::TryFrom;
@@ -84,28 +83,29 @@ use crate::near::NearChannelCreateWithEndpoint;
 use crate::near::NearConnector;
 use crate::resolve::cache::NSNameCachesCtx;
 
-/// Server side of a Unix socket near-link channel.
+/// Server side of a Unix socket near channel.
 ///
-/// This is a [NearChannel] instance that listens for connections on a
-/// Unix domain socket.  This can be paired with [UnixNearConnector] to
+/// This is a [`NearChannel`] instance that listens for connections on a
+/// Unix domain socket.  This can be paired with [`UnixNearConnector`] to
 /// serve as an alternative to TCP connections when communications are
 /// strictly local to a given machine.
 ///
 /// This expects the socket not to exist initially, and will create
 /// the socket and begin listening for connections.  It also has a
-/// [Drop] implementation that will delete the socket.
+/// [`Drop`] implementation that will delete the socket.
 ///
 /// # Usage
 ///
 /// The primary usage of `UnixNearAcceptor` takes place through its
-/// [NearChannel] instance.
+/// [`NearChannel`] instance.
 ///
 /// ## Configuration and Creation
 ///
-/// A `UnixNearAcceptor` is created using the [new](NearChannelCreate::new)
-/// function from its [NearChannel] instance.  This function takes a
-/// [UnixNearChannelConfig] as its principal argument, which supplies
-/// all configuration unformation.
+/// A `UnixNearAcceptor` is created using the
+/// [`create`](NearChannelCreate::create) function from its
+/// [`NearChannel`] instance.  This function takes a
+/// [`UnixNearChannelConfig`] as its principal argument, which
+/// supplies all configuration unformation.
 ///
 /// ### Example
 ///
@@ -125,39 +125,39 @@ use crate::resolve::cache::NSNameCachesCtx;
 ///
 /// ## Accepting Connections
 ///
-/// Once a `UnixNearAcceptor` has been created, connections can be accepted
-/// using the [take_connection](NearChannel::take_connection)
-/// function.
+/// Once a `UnixNearAcceptor` has been created, connections can be
+/// accepted using the [`start`](NearChannel::start) function,
+/// followed by the [`negotiate`](Negotiator::negotiate) function.
+/// Negotiations should succeed immediately.
 pub struct UnixNearAcceptor {
     /// The underlying listener.
     listener: UnixListener
 }
 
-/// The [NearSocketParams] instance used by [NearSocketConnector].
+/// The [`NearSocketParams`] instance used by [`NearSocketConnector`].
 #[doc(hidden)]
 pub struct UnixNearConnectorParams;
 
-/// Client side of a Unix socket near-link channel.
+/// Client side of a Unix socket near channel.
 ///
-/// This is a [NearChannel] and
-/// [NearConnector](crate::near::NearConnector) instance that attempts
-/// to connect to a Unix domain socket at a given path.  This can be
-/// paired with [UnixNearAcceptor] to serve as an alternative to TCP
-/// connections when communications are strictly local to a given
-/// machine.
+/// This is a [`NearChannel`] and [`NearConnector`] instance that
+/// attempts to connect to a Unix domain socket at a given path.  This
+/// can be paired with [`UnixNearAcceptor`] to serve as an alternative
+/// to TCP connections when communications are strictly local to a
+/// given machine.
 ///
 /// # Usage
 ///
 /// The primary use of a `UnixNearConnector` takes place through its
-/// [NearChannel] and [NearConnector](crate::near::NearConnector)
-/// instances.
+/// [`NearChannel`] and [`NearConnector`] instances.
 ///
 /// ## Configuration and Creation
 ///
-/// A `UnixNearConnector` is created using the [new](NearChannelCreate::new)
-/// function from its [NearChannel] instance.  This function takes a
-/// [UnixNearConnectorConfig] as its principal argument, which supplies
-/// all configuration unformation.
+/// A `UnixNearConnector` is created using the
+/// [`create_with_endpoint`](NearChannelCreateWithEndpoint::create_with_endpoint)
+/// function from its [`NearChannel`] instance.  This function takes a
+/// [`UnixNearConnectorPartialConfig`] as its principal argument,
+/// which supplies all configuration information.
 ///
 /// ### Example
 ///
@@ -179,15 +179,9 @@ pub struct UnixNearConnectorParams;
 /// ## Establishing Connections
 ///
 /// Once a `UnixNearConnector` has been created, connections can be
-/// established using the
-/// [take_connection](NearChannel::take_connection) or
-/// [connection](crate::near::NearConnector::connection) functions.
-/// These will block until a connection has been successfully
-/// established.
-///
-/// Note that if the Unix socket does not exist at the specified path,
-/// then a `UnixNearConnector` attempting to connect to it will
-/// continually retry until the socket is created.
+/// established using the [`start`](NearChannel::start) function,
+/// followed by the [`negotiate`](Negotiator::negotiate) function.
+/// Negotiations should succeed immediately.
 pub struct UnixNearConnector {
     path: UnixSocketPath
 }

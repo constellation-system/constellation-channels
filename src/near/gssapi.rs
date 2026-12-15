@@ -16,9 +16,9 @@
 // License along with this program.  If not, see
 // <https://www.gnu.org/licenses/>.
 
-//! GSSAPI-authenticated [NearChannel]s.
+//! GSSAPI-authenticated [`NearChannel`]s.
 //!
-//! This module provides [NearChannel] and [NearConnector] instances
+//! This module provides [`NearChannel`] and [`NearConnector`] instances
 //! that perform GSSAPI negotiation and session establishment.  This
 //! provides an authenticated channel.
 //!
@@ -32,8 +32,8 @@
 //! channel level.
 //!
 //! GSSAPI channels are deliberately *not* included in
-//! [CompoundNearConnector](crate::near::compound::CompoundNearConnector) and
-//! [CompoundNearAcceptor](crate::near::compound::CompoundNearAcceptor),
+//! [`CompoundNearConnector`](crate::near::compound::CompoundNearConnector) and
+//! [`CompoundNearAcceptor`](crate::near::compound::CompoundNearAcceptor),
 //! as it generally doesn't make sense to include them anywhere but at
 //! the top level of a configuration.
 use std::fmt::Display;
@@ -97,6 +97,7 @@ const GSSAPI_CTX_NEGOTIATE_ERROR: u8 = 0xff;
 const GSSAPI_SECLVL_NEGOTIATE: u8 = 0x02;
 const GSSAPI_PAYLOAD: u8 = 0x03;
 
+/// [`State`](Negotiator::State) for GSSAPI client session negotiations.
 pub enum GSSAPIClientState {
     GSSAPIStart,
     /// GSSAPI auhentication.
@@ -123,6 +124,7 @@ pub enum GSSAPIClientState {
     }
 }
 
+/// [`State`](Negotiator::State) for GSSAPI server session negotiations.
 pub enum GSSAPIServerState {
     GSSAPIStart,
     /// GSSAPI auhentication.
@@ -154,6 +156,7 @@ pub enum GSSAPIServerState {
     }
 }
 
+/// GSSAPI parameters for a client session.
 #[derive(Clone)]
 pub struct ClientGSSAPIParams {
     bindings: Option<Vec<u8>>,
@@ -167,18 +170,21 @@ pub struct ClientGSSAPIParams {
     security: GSSAPISecurity
 }
 
+/// [`Negotiator`] state for a GSSAPI client session negotiation.
 pub struct GSSAPIClientNegotiation<Inner> {
     // XXX Figure out what to do with these
     _params: ClientGSSAPIParams,
     inner: Inner
 }
 
+/// [`Negotiator`] state for a GSSAPI server session negotiation.
 pub struct GSSAPIServerNegotiation<Inner> {
     // XXX Figure out what to do with these
     _params: ServerGSSAPIConfig,
     inner: Inner
 }
 
+/// [`Negotiator`] for shutting down a GSSAPI session.
 pub struct GSSAPIShutdownNegotiator<Inner> {
     inner: Inner
 }
@@ -222,13 +228,20 @@ pub enum GSSAPINegotiationError<E, Stream> {
     BadSplit
 }
 
+/// Pending GSSAPI negotiation.
 pub enum GSSAPINegotiationPending<Inner, Endpoint, Stream, Pending> {
+    /// Pending GSSAPI negotiation.
     GSSAPI {
+        /// The endpoint with which negotiations are taking place.
         endpoint: Endpoint,
+        /// The underlying session.
         stream: Stream,
+        /// The GSSAPI negotiation state.
         pending: Pending
     },
+    /// Pending negotiations on the underlying channel.
     Inner {
+        /// The underlying channel negotiation state.
         inner: Inner
     }
 }
@@ -250,7 +263,7 @@ pub enum GSSAPICredError<Inner> {
 
 /// GSSAPI-wrapped streams.
 ///
-/// This provides [Read] and [Write] functionality for GSSAPI
+/// This provides [`Read`] and [`Write`] functionality for GSSAPI
 /// connections post-negotiation.
 #[derive(Debug)]
 pub struct GSSAPIStream<Stream, Ctx>
@@ -263,20 +276,20 @@ where
     stream: Stream
 }
 
-/// [NearChannel] instance that performs GSSAPI session negotiation.
+/// [`NearChannel`] instance that performs GSSAPI session negotiation.
 pub struct GSSAPINearAcceptor<A: Source + NearChannel> {
     params: ServerGSSAPIConfig,
     /// Server credential name.
     inner: A
 }
 
-/// [NearConnector] instance that performs GSSAPI session negotiation.
+/// [`NearConnector`] instance that performs GSSAPI session negotiation.
 pub struct GSSAPINearConnector<Conn: NearConnector> {
     params: ClientGSSAPIParams,
     inner: Conn
 }
 
-/// Configuration object for a [GSSAPINearAcceptor].
+/// Configuration object for a [`GSSAPINearAcceptor`].
 #[derive(Clone)]
 pub struct GSSAPINearAcceptorConfig<Inner> {
     config: ServerGSSAPIConfig,
@@ -284,7 +297,7 @@ pub struct GSSAPINearAcceptorConfig<Inner> {
     inner: Inner
 }
 
-/// Configuration object for a [GSSAPINearConnector].
+/// Configuration object for a [`GSSAPINearConnector`].
 #[derive(Clone)]
 pub struct GSSAPINearConnectorConfig<Inner> {
     gssapi: ClientGSSAPIParams,
@@ -292,7 +305,7 @@ pub struct GSSAPINearConnectorConfig<Inner> {
     inner: Inner
 }
 
-/// Credentials harvested from a [GSSAPIStream].
+/// Credentials harvested from a [`GSSAPIStream`].
 pub struct GSSAPIStreamCred<Stream> {
     gssapi: Option<GSSAPICred>,
     inner: Option<Stream>

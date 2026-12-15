@@ -16,11 +16,11 @@
 // License along with this program.  If not, see
 // <https://www.gnu.org/licenses/>.
 
-//! Near-link channels over SOCKS5 proxies.
+//! Near channels over SOCKS5 proxies.
 //!
-//! This module provides a [NearChannel](crate::near::NearChannel) and
-//! [NearConnector] implementation over SOCKS5 proxies.  Among other
-//! things, this allows a near-link to be established through the Tor
+//! This module provides a [`NearChannel`] and
+//! [`NearConnector`] implementation over SOCKS5 proxies.  Among other
+//! things, this allows a near channel to be established through the Tor
 //! network.
 //!
 //! # SOCKS5
@@ -32,12 +32,12 @@
 //!
 //! SOCKS5 is the standard means of routing traffic through the Tor
 //! network and accessing hidden services.  This module can therefore
-//! be used to construct near-links that talk through Tor.
+//! be used to construct near channels that talk through Tor.
 //!
 //! # Functionality
 //!
-//! This module only supports client-side SOCKS5 near-links, through
-//! [SOCKS5NearConnector].  This is the only TCP mode supported by RFC
+//! This module only supports client-side SOCKS5 near channels, through
+//! [`SOCKS5NearConnector`].  This is the only TCP mode supported by RFC
 //! 1928.  While a "bind" command is provided for TCP, RFC 1928
 //! indicates that this is intended to support protocols like FTP,
 //! which establish a two-way connection, and *not* intended for
@@ -54,7 +54,7 @@
 //!
 //! # Security
 //!
-//! SOCKS5 near-links involve two *separate* logical connections: the
+//! SOCKS5 near channels involve two *separate* logical connections: the
 //! one to the proxy, and the one through the proxy to the target.
 //! Both of these have separate security concerns.  Additionally, the
 //! SOCKS5 proxy itself potentially represents an inherent middleman.
@@ -105,12 +105,12 @@ use crate::resolve::cache::NSNameCachesCtx;
 /// Client side of a near-link channel that communicates through a
 /// SOCKS5 proxy.
 ///
-/// This is a [NearChannel](crate::near::NearChannel) and
-/// [NearConnector] instance that attempts to connect to a SOCKS5
-/// proxy using a separate `NearConnector`-based channel, which then
-/// establishes a proxied connection to a target endpoint.  The proxy
-/// channel can be any `NearConnector` instance, which may talk over a
-/// separate set of protocols than the main connection.
+/// This is a [`NearConnector`] instance that attempts
+/// to connect to a SOCKS5 proxy using a separate
+/// [`NearConnector`]-based channel, which then establishes a proxied
+/// connection to a target endpoint.  The proxy channel can be any
+/// [`NearConnector`] instance, which may talk over a separate set of
+/// protocols than the main connection.
 ///
 /// Connections to the endpoint through the proxy are not inherently
 /// secure or authenticated, and by their very nature, involve a
@@ -120,21 +120,20 @@ use crate::resolve::cache::NSNameCachesCtx;
 /// # Usage
 ///
 /// The primary use of a `SOCKS5NearConnector` takes place through its
-/// [NearChannel](crate::near::NearChannel) and [NearConnector]
-/// instances.
+/// [`NearChannel`] and [`NearConnector`] instances.
 ///
 /// ## Configuration and Creation
 ///
 /// A `SOCKS5NearConnector` is created using the
-/// [new](crate::near::NearChannelCreate::new) function from its
-/// [NearChannel](crate::near::NearChannel) instance.  This function
-/// takes a [SOCKS5ConnectConfig] as its principal argument, which
-/// supplies all configuration information.
+/// [`create`](crate::near::NearChannelCreate::create) function from its
+/// [`NearChannel`] instance.  This function takes a
+/// [`SOCKS5ConnectConfig`] as its principal argument, which supplies
+/// all configuration information.
 ///
 /// ### Example
 ///
 /// The following example shows how to create a `SOCKS5NearConnector`,
-/// using a [TCPNearConnector](crate::near::tcp::TCPNearConnector) as
+/// using a [`TCPNearConnector`](crate::near::tcp::TCPNearConnector) as
 /// the underlying channel:
 ///
 /// ```
@@ -161,40 +160,35 @@ use crate::resolve::cache::NSNameCachesCtx;
 /// ## Establishing Connections
 ///
 /// Once a `SOCKS5NearConnector` has been created, connections can be
-/// established using the
-/// [take_connection](crate::near::NearChannel::take_connection) or
-/// [connection](NearConnector::connection) functions.  These will
-/// block until a connection has been successfully established.  Note
-/// that depending on the circumstances, this may involve many retries
-/// and/or name resolutions.
-///
-/// The SOCKS5 proxy establishment will occur transparently, and the
-/// `SOCKS5NearConnector` will also automatically retry if it fails.  Errors
-/// occurring during connection will be logged, but will not cause
-/// [take_connection](crate::near::NearChannel::take_connection) or
-/// [connection](NearConnector::connection) to fail.
+/// established using the [start](crate::near::NearChannel::start)
+/// function.  This will return a negotiation state that is then used
+/// in conjunction with the [`Negotiator`] API to complete session
+/// negotiations.  This will handle establishment of the SOCKS5
+/// session.
 ///
 /// ## Complex Configurations
 ///
-/// A `SOCKS5NearConnector` provides a [NearConnector] instance, which
-/// resembles a [TCPNearConnector](crate::near::tcp::TCPNearConnector).
+/// A `SOCKS5NearConnector` provides a [`NearConnector`] instance,
+/// which resembles a
+/// [`TCPNearConnector`](crate::near::tcp::TCPNearConnector).
 /// Additionally, it makes use of a separate `NearConnector` to
 /// establish the connection to the proxy itself, which need not be a
-/// `TCPNearConnector`.  Depending on the needs of the application, it is
-/// possible to engineer any of the following:
+/// [`TCPNearConnector`](crate::near::tcp::TCPNearConnector).
+/// Depending on the needs of the application, it is possible to
+/// engineer any of the following:
 ///
-/// - Local SOCKS5 proxy: connecting to a local SOCKS5 proxy via a
-///   [UnixNearConnector](crate::near::unix::UnixNearConnector), which then
+/// - **Local SOCKS5 proxy**: connecting to a local SOCKS5 proxy via a
+///   [`UnixNearConnector`](crate::near::unix::UnixNearConnector), which then
 ///   connects to a remote site.
 ///
-/// - Secure SOCKS5 proxy connection: connecting to a remote SOCKS5 proxy via a
-///   [TLSNearConnector](crate::near::tls::TLSNearConnector).  Note that traffic
+/// - **Secure SOCKS5 proxy connection**: connecting to a remote SOCKS5 proxy via a
+///   [`TLSNearConnector`](crate::near::tls::TLSNearConnector).  Note that traffic
 ///   is only protected in transit to the proxy using this method, but will be
 ///   unencrypted once the proxy forwards it. In order to achieve complete
 ///   security, it would be necessary to wrap this connector with a *second*
-///   `TLSNearConnector`.
+///   [`TLSNearConnector`](crate::near::tls::TLSNearConnector).
 ///
-/// - Double-layer SOCKS5 proxy: connecting to a remote SOCKS5 proxy via a
+/// - **Double-layer SOCKS5 proxy**: connecting to a remote SOCKS5 proxy via a
 ///   connection made through a *different* SOCKS5 proxy.  This could be
 ///   extended to any number of layered proxy connections.
 pub struct SOCKS5NearConnector<Conn: NearConnector> {
@@ -203,37 +197,60 @@ pub struct SOCKS5NearConnector<Conn: NearConnector> {
     proxy: Conn
 }
 
+/// [`Negotiator`] instance for shutting down a SOCKS5 session.
 pub struct SOCKS5ShutdownNegotiator<Inner> {
     inner: Inner
 }
 
+/// [`Negotiator`] state for shutting down a SOCKS5 session.
 pub struct SOCKS5SessionNegotiation<Proxy> {
     params: SOCKS5Params,
     proxy: Proxy
 }
 
+/// Errors that can occur negotiating a SOCKS5 session.
 #[derive(Debug)]
 pub enum SOCKS5NegotiateError<Inner, Proxy> {
+    /// An error occurred on the underlying connection.
     Inner {
+        /// [`IPEndpoint`] destination for the proxied session.
+        ///
+        /// This is to support completable errors.
         endpoint: IPEndpoint,
+        /// The error that occurred on the underlying session.
         err: Inner
     },
     SOCKS5 {
+        /// [`IPEndpoint`] destination for the proxied session.
+        ///
+        /// This is to support completable errors.
         endpoint: IPEndpoint,
+        /// The proxy address.
         proxy: Proxy,
+        /// The SOCKS5 negotiation error.
         err: SOCKS5Error
     },
+    /// Error splitting this error into permanent and completable components.
+    ///
+    /// This should never happen.
     BadSplit
 }
 
+/// Pending negotiation for a SOCKS5 session.
 pub enum SOCKS5NegotiatePending<Inner, Proxy> {
+    /// Negotiations are waiting on the underlying session.
     Inner {
+        /// [`IPEndpoint`] destination for the proxied session.
         endpoint: IPEndpoint,
+        /// The underlying session negotiation state.
         pending: Inner,
     },
     SOCKS5 {
+        /// [`IPEndpoint`] destination for the proxied session.
         endpoint: IPEndpoint,
+        /// The proxy address.
         proxy: Proxy,
+        /// Completable error from SOCKS5 negotiations.
         err: <RawStateMachineError<SOCKS5State> as RecoverableError>::Completable
     }
 }

@@ -18,7 +18,7 @@
 
 //! Abstractions for connection-based stream-like channels.
 //!
-//! Near-link channels are an abstraction for communications over
+//! Near channels are an abstraction for communications over
 //! relatively stable, reliable, low-latency, higher-bandwidth
 //! channels where a connection-based, stream-like abstraction makes
 //! sense.  The TCP protocol is assumed to be an acceptable protocol
@@ -30,7 +30,7 @@
 //! "Channels", as they are presented here, are an abstraction that
 //! removes the need to worry about connections, endpoints, and
 //! session negotiation.  All of these concerns are handled internally
-//! within a blocking call that supplies a [Read] and [Write]
+//! within a blocking call that supplies a [`Read`] and [`Write`]
 //! instance.  Some channels (such as TLS or SOCKS5) can be composed
 //! out of other channels, and will automatically handle the session
 //! negotiation.
@@ -42,46 +42,40 @@
 //! connected to a protocol state machine, which reads incoming
 //! protocol traffic and generates responses.
 //!
-//! Near-link channels are connection-based and present a stream
+//! Near channels are connection-based and present a stream
 //! abstraction, similar to TCP or a Unix domain socket.  The
-//! near-link channel abstraction *does* expose the issue of lost or
+//! near channel abstraction *does* expose the issue of lost or
 //! dropped connections, as this has implications at the protocol
-//! level.  Near-links typically operate in the client-server
+//! level.  Near channels typically operate in the client-server
 //! paradigm, and will exhibit different behavior based on their
 //! roles.
 //!
 //! ## Programming Interfaces
 //!
-//! The basic channel interface is given by [NearChannel].  Channels
-//! are created using the [new](NearChannelCreate::new) function, which
-//! takes a configuration object as its argument.  Examples of these
-//! can be found in the [config](crate::config) module.  Once a
-//! channel is set up, a connection can be obtained using the
-//! [take_connection](NearChannel::take_connection) function, which
-//! will block until a connection is successfully established, and
-//! will then take full ownership of the resulting stream.  Failed
-//! attempts to establish a connection will retry according to a retry
-//! policy.  Note that this may cause misconfigured channels to block
-//! indefinitely.  As such, channels are more appropriate for server
-//! or infrastructure-type applications, and less so for end-user
-//! clients.
+//! The basic channel interface is given by [`NearChannel`].  Channels
+//! are created using the [`create`](NearChannelCreate::create)
+//! function, which takes a configuration object as its argument.
+//! Examples of these can be found in the [`config`](crate::config)
+//! module.  Once a channel is set up, a connection can be obtained
+//! using the [`start`](NearChannel::start) function, followed by use
+//! of the [`Negotiator`] trait API to conduct negotiation.  As such,
+//! channels are more appropriate for server or infrastructure-type
+//! applications, and less so for end-user clients.
 //!
-//! The [NearChannel] interface is sufficient for most server-side
+//! The [`NearChannel`] interface is sufficient for most server-side
 //! applications.  In this use, incoming connections are accepted
-//! using [take_connection](NearChannel::take_connection), and then
-//! connected to a codec and a state machine that will handle
-//! requests.  If a connection is broken in the middle of a request,
-//! it will be abandoned.
+//! using [`start`](NearChannel::start) followed by use of
+//! [`Negotiator`] to conduct negotiations.  They are then connected
+//! to a codec and a state machine that will handle requests.  If a
+//! connection is broken in the middle of a request, it will be
+//! abandoned.
 //!
 //! Client-side channels typically establish a connection, then
 //! proceed to execute a protocol that makes one or more requests.
 //! This requires more functionality, which is provided by the
-//! additional [NearConnector] trait.  This trait provides the
-//! [fail](NearConnector::fail) function, which allows higher-level
-//! protocol layers to report failure down to the lower levels.
-//! Additionally, the [connection](NearConnector::connection) function
-//! allows a connection to be established, but then split into a
-//! [Read] and [Write] half, each of which can be shared.
+//! additional [`NearConnector`] trait.  This trait obtains
+//! connections through the same API as [`NearChannel`], but has a
+//! fixed endpoit to which it attempts to connect.
 //!
 //! # Channel Types
 //!
@@ -95,23 +89,23 @@
 //! The following is a summary of the different channel types provided:
 //!
 //! - Unix domain sockets: provided by
-//!   [UnixNearAcceptor](crate::near::unix::UnixNearAcceptor) and
-//!   [UnixNearConnector](crate::near::unix::UnixNearConnector)
+//!   [`UnixNearAcceptor`](crate::near::unix::UnixNearAcceptor) and
+//!   [`UnixNearConnector`](crate::near::unix::UnixNearConnector)
 //!
 //! - TCP sockets: provided by
-//!   [TCPNearAcceptor](crate::near::tcp::TCPNearAcceptor) and
-//!   [TCPNearConnector](crate::near::tcp::TCPNearConnector)
+//!   [`TCPNearAcceptor`](crate::near::tcp::TCPNearAcceptor) and
+//!   [`TCPNearConnector`](crate::near::tcp::TCPNearConnector)
 //!
 //! - Transport-Layer Security (TLS) sessions: provided by
-//!   [TLSNearAcceptor](crate::near::tls::TLSNearAcceptor) and
-//!   [TLSNearConnector](crate::near::tls::TLSNearConnector)
+//!   [`TLSNearAcceptor`](crate::near::tls::TLSNearAcceptor) and
+//!   [`TLSNearConnector`](crate::near::tls::TLSNearConnector)
 //!
 //! - SOCKS5 proxied channels: provided by
-//!   [SOCKS5NearConnector](crate::near::socks5::SOCKS5NearConnector) (no
+//!   [`SOCKS5NearConnector`](crate::near::socks5::SOCKS5NearConnector) (no
 //!   server-side is provided)
 //!
 //! Each of these channel types has a corresponding configuration
-//! structure in [config](crate::config).
+//! structure in [`config`](crate::config).
 //!
 //! Some of these channel types (TLS and SOCKS5) are constructed out
 //! of other channels.  These channels use type parameters to
@@ -132,21 +126,21 @@
 //! channel level.
 //!
 //! GSSAPI-authenticated channels are provided by
-//! [GSSAPIAcceptor](crate::near::gssapi::GSSAPINearAcceptor) and
-//! [GSSAPIConnector](crate::near::gssapi::GSSAPINearConnector).  These
+//! [`GSSAPIAcceptor`](crate::near::gssapi::GSSAPINearAcceptor) and
+//! [`GSSAPIConnector`](crate::near::gssapi::GSSAPINearConnector).  These
 //! deviate from the other channel types somewhat, in that they cannot
-//! be fully configured by a structure from [config](crate::config).
+//! be fully configured by a structure from [`config`](crate::config).
 //! GSSAPI channels require a notion of a service name, which must be
 //! provided by the application itself.
 //!
 //! Additionally GSSAPI channels are deliberately excluded from
-//! [CompoundNearAcceptor](crate::near::compound::CompoundNearAcceptor)
+//! [`CompoundNearAcceptor`](crate::near::compound::CompoundNearAcceptor)
 //! and
-//! [CompoundNearConnector](crate::near::compound::CompoundNearConnector).
+//! [`CompoundNearConnector`](crate::near::compound::CompoundNearConnector).
 //! GSSAPI authentication is supported internally by
-//! [SOCKS5NearConnector](crate::near::socks5::SOCKS5NearConnector),
+//! [`SOCKS5NearConnector`](crate::near::socks5::SOCKS5NearConnector),
 //! and use of a
-//! [GSSAPIConnector](crate::near::gssapi::GSSAPINearConnector) in the
+//! [`GSSAPIConnector`](crate::near::gssapi::GSSAPINearConnector) in the
 //! `proxy` configuration would not function.  More generally, GSSAPI
 //! authentication should always be the last layer in any channel
 //! configuration, corresponding to the innermost layer of any
@@ -193,26 +187,26 @@ pub mod types;
 #[cfg(feature = "unix")]
 pub mod unix;
 
-/// Basic interface for near-link channels.
+/// Basic interface for near channels.
 ///
-/// This trait provides the basic functionality for near-link channels
+/// This trait provides the basic functionality for near channels
 /// on both the client and server sides.  For server-side channels,
 /// this interface functions similar to a typical "listener"
-/// interface, with [connection](NearChannel::connection) functioning
+/// interface, with [`start`](NearChannel::start) functioning
 /// similar to the "accept" function often found in such interfaces.
 ///
 /// Client-side channels typically also implement the [NearConnector]
-/// trait.  The [connection](NearChannel::connection) function is
-/// typically used only by higher-level protocols to take exclusive
-/// possession of the channel.  The
-/// [TLSNearConnector](crate::near::tls::TLSNearConnector) and
-/// [SOCKS5NearConnector](crate::near::socks5::SOCKS5NearConnector)
-/// instances function in this manner with regard to their underlying
-/// channels.
+/// trait.
+///
+/// # Obtaining Connections
+///
+/// For both server- and client-side channels, connections are
+/// obtained through the [`Negotiator`] trait's API.  The
+/// [`start`](NearChannel::start) function is used to obtain the
+/// initial negotiation state.  Then the [`Negotiator`] API is used to
+/// conduct session negotiations until a new session is produced.
 pub trait NearChannel: Negotiator<(Self::Conn, Self::Endpoint)> {
     /// Type of connections.
-    ///
-    /// See [take_connection](NearChannel::connection).
     type Conn: CredentialsMut
         + Read
         + Write
@@ -222,21 +216,27 @@ pub trait NearChannel: Negotiator<(Self::Conn, Self::Endpoint)> {
         + Session<PeerAddr = Self::Endpoint>;
     /// Type of connection endpoints.
     ///
-    /// See [take_connection](NearChannel::take-connection)
-    /// [endpoint](NearConnector::endpoint).
+    /// See [`endpoint`](NearConnector::endpoint).
     type Endpoint: Clone + Debug + Display + Sized;
     /// Type of shutdown negotiators.
     type ShutdownNego: Negotiator<Self::ShutdownValue>
         + NegotiatorStart<Self::ShutdownValue, Self::Conn>;
+    /// Type of values resulting from shutdown negotiations.
     type ShutdownValue: Source;
     /// Type of errors that can occur starting a negotiation.
     type StartError: Display + ScopedError;
 
     /// Start a session negotiation.
     ///
-    /// This is similar in nature to
-    /// (Negotiator::start)[constellation_common::net::Negotiator::start],
-    /// the underlying stream is supplied by the channel.
+    /// This is similar in nature to [`NegotiatorStart::start`], the
+    /// underlying stream is supplied by the channel.
+    ///
+    /// # Parameters
+    ///
+    /// - `registry`: The [`mio`] [`Registry`] to use to register the
+    ///   channel.
+    ///
+    /// - `token`: [`Token`] under which to register the channel.xs
     fn start(
         &mut self,
         registry: &Registry,
@@ -246,6 +246,7 @@ pub trait NearChannel: Negotiator<(Self::Conn, Self::Endpoint)> {
     /// Get an instance of the shutdown negotiator.
     fn shutdown_nego(&self) -> Self::ShutdownNego;
 
+    /// Get the shutdown negotiation parameter from this `NearChannel`.
     fn shutdown_param(
         &self
     ) -> <Self::ShutdownNego as NegotiatorStart<
@@ -253,6 +254,7 @@ pub trait NearChannel: Negotiator<(Self::Conn, Self::Endpoint)> {
         Self::Conn
     >>::Param;
 
+    /// Deregister this channel from an [`mio`] [`Registry`].
     fn cleanup(
         &mut self,
         registry: &Registry,
@@ -260,23 +262,25 @@ pub trait NearChannel: Negotiator<(Self::Conn, Self::Endpoint)> {
     ) -> Result<(), Error>;
 }
 
-/// Trait for creating instances of near-link channels.
+/// Trait for creating instances of near channels.
 pub trait NearChannelCreate: NearChannel + Sized {
     /// Type of configurations.
     type Config;
-    /// Type of errors that can be returned from [new](NearChannelCreate::new).
+    /// Type of errors that can be returned from
+    /// [`create`](NearChannelCreate::create).
     type CreateError: Debug + Display + ScopedError + Sized;
 
     /// Create a new instance from `config`.
     ///
     /// # Type Parameters
     ///
-    /// * `Ctx`: Type of [NSNameCachesCtx] instance to use.
+    /// * `Ctx`: Type of [`NSNameCachesCtx`] instance to use.
     ///
     /// # Parameters
     ///
-    /// * `ctx`: Context to use to obtain name caches.
-    /// * `config`: Configuration object to use to create the channel.
+    /// - `ctx`: Context to use to obtain name caches.
+    ///
+    /// - `config`: Configuration object to use to create the channel.
     fn create<Ctx>(
         ctx: &mut Ctx,
         config: Self::Config
@@ -292,25 +296,25 @@ pub trait NearChannelCreate: NearChannel + Sized {
     ///
     /// # Parameters
     ///
-    /// * `config`: Configuration object used to create the channel.
+    /// - `config`: Configuration object used to create the channel.
     fn verify_endpoint(_config: &Self::Config) -> Option<&IPEndpointAddr>;
 }
 
-/// Trait for creating instances of near-link channels, with explicit
+/// Trait for creating instances of near channels, with explicit
 /// endpoints.
 pub trait NearChannelCreateWithEndpoint: NearChannel + Sized {
     /// Type of configurations.
     type Config;
     type EndpointConfig;
     type Param: Default;
-    /// Type of errors that can be returned from [new](NearChannelCreate::new).
+    /// Type of errors that can be returned from [`create`](NearChannelCreate::create).
     type CreateError: Debug + Display + ScopedError + Sized;
 
     /// Create a new instance from `config`.
     ///
     /// # Type Parameters
     ///
-    /// * `Ctx`: Type of [NSNameCachesCtx] instance to use.
+    /// - `Ctx`: Type of [`NSNameCachesCtx`] instance to use.
     ///
     /// # Parameters
     ///
@@ -331,9 +335,9 @@ pub trait NearChannelCreateWithEndpoint: NearChannel + Sized {
         Ctx: NSNameCachesCtx;
 }
 
-/// Interface for client-side near-link channels.
+/// Interface for client-side near channels.
 ///
-/// This interface provides functionality for near-link channels that
+/// This interface provides functionality for near channels that
 /// is specific to the client side.
 pub trait NearConnector: NearChannel {
     /// Type of endpoint references.
@@ -344,7 +348,7 @@ pub trait NearConnector: NearChannel {
     /// Get the target endpoint.
     ///
     /// The type of this will vary by instance, but it will always
-    /// implement [Display].
+    /// implement [`Display`].
     fn endpoint(&self) -> Self::EndpointRef<'_>;
 
     /// Shut down this connector and all lower-level connectors.
@@ -353,103 +357,11 @@ pub trait NearConnector: NearChannel {
     fn shutdown(&mut self) -> Result<(), Error>;
 }
 
-/// Errors that can occur for [connection](NearChannel::connection).
-#[derive(Debug)]
-pub enum NearConnectError {
-    /// A low-level IO error occurred.
-    IO {
-        /// The underlying IO error.
-        error: Error
-    },
-    /// A previous connection was made, and ownership has been
-    /// transferred.
-    Transferred,
-    Shutdown,
-    MutexPoison
-}
-
-/// Errors that can occur for [session](NearChannel::session).
-#[derive(Debug)]
-pub enum NearSessionError<Conn, Auth> {
-    /// An error occurred establishing the connection.
-    Conn {
-        /// The error that occurred establishing the connection.
-        err: Conn
-    },
-    /// An error occurred during authentication.
-    Auth {
-        /// The error that occurred during authentication.
-        err: Auth
-    },
-    /// Authentication failure.
-    AuthFail
-}
-
-impl ScopedError for NearConnectError {
-    fn scope(&self) -> ErrorScope {
-        match self {
-            NearConnectError::IO { error } => error.scope(),
-            NearConnectError::Transferred => ErrorScope::Unrecoverable,
-            NearConnectError::Shutdown => ErrorScope::Shutdown,
-            NearConnectError::MutexPoison => ErrorScope::Unrecoverable
-        }
-    }
-}
-
-impl<Conn, Auth> ScopedError for NearSessionError<Conn, Auth>
-where
-    Conn: ScopedError,
-    Auth: ScopedError
-{
-    fn scope(&self) -> ErrorScope {
-        match self {
-            NearSessionError::Conn { err } => err.scope(),
-            NearSessionError::Auth { err } => err.scope(),
-            NearSessionError::AuthFail => ErrorScope::Session
-        }
-    }
-}
-
-impl Display for NearConnectError {
-    fn fmt(
-        &self,
-        f: &mut Formatter
-    ) -> Result<(), std::fmt::Error> {
-        match self {
-            NearConnectError::IO { error } => write!(f, "{}", error),
-            NearConnectError::Transferred => {
-                write!(f, "connection has been transferred")
-            }
-            NearConnectError::Shutdown => {
-                write!(f, "channel has been shut down")
-            }
-            NearConnectError::MutexPoison => write!(f, "mutex poisoned")
-        }
-    }
-}
-
-impl<Conn, Auth> Display for NearSessionError<Conn, Auth>
-where
-    Conn: Display,
-    Auth: Display
-{
-    fn fmt(
-        &self,
-        f: &mut Formatter
-    ) -> Result<(), std::fmt::Error> {
-        match self {
-            NearSessionError::Conn { err } => err.fmt(f),
-            NearSessionError::Auth { err } => err.fmt(f),
-            NearSessionError::AuthFail => write!(f, "authentication failed")
-        }
-    }
-}
-
 /// Accept one incoming connection on `channel`; intended primarily
 /// for testing
 ///
-/// This will [poll](Poll::poll) on `poll`, ignoring all but `listen`
-/// and then call [start](NearChannel::start) until success.
+/// This will [`poll`](Poll::poll) on `poll`, ignoring all but `listen`
+/// and then call [`start`](NearChannel::start) until success.
 ///
 /// This is intended primarily for testing and will not function well
 /// in a more general context.
@@ -516,10 +428,10 @@ where
     }
 }
 
-/// Read into a buffer from a [Read] instance.
+/// Read into a buffer from a [`Read`] instance.
 ///
-/// This will [poll](Poll::poll) on `poll`, ignoring all but `listen`
-/// and then call [read_exact](Read::read_exact) until success.
+/// This will [`poll`](Poll::poll) on `poll`, ignoring all but `listen`
+/// and then call [`read_exact`](Read::read_exact) until success.
 ///
 /// This is intended primarily for testing and will not function well
 /// in a more general context.
@@ -577,10 +489,10 @@ where
     }
 }
 
-/// Write a buffer to a [Write] instance.
+/// Write a buffer to a [`Write`] instance.
 ///
-/// This will [poll](Poll::poll) on `poll`, ignoring all but `listen`
-/// and then call [write_exact](Write::write_exact) until success.
+/// This will [`poll`](Poll::poll) on `poll`, ignoring all but `listen`
+/// and then call [`write_all`](Write::write_all) until success.
 ///
 /// This is intended primarily for testing and will not function well
 /// in a more general context.
@@ -637,8 +549,8 @@ where
 
 /// Fully negotiate one session on `channel` represented by `state`.
 ///
-/// This will [poll](Poll::poll) on `poll`, ignoring all but `listen`
-/// and then call [start](NearChannel::start) until success.
+/// This will [`poll`](Poll::poll) on `poll`, ignoring all but `listen`
+/// and then call [`start`](NearChannel::start) until success.
 ///
 /// This is intended primarily for testing and will not function well
 /// in a more general context.

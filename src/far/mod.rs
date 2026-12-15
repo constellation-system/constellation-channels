@@ -33,7 +33,7 @@
 //! removes much of the complexity of managing communications.  Unlike
 //! near-link channels, however, the nature of far-link channels
 //! precludes an interface as simple as near-link channels (see
-//! [FarChannel] for details).
+//! [`FarChannel`] for details).
 //!
 //! Channels are intended to operate as a base layer for the more
 //! general reactive streams paradigm.  The intended use pattern is to
@@ -53,22 +53,22 @@
 //!
 //! ## Programming Interfaces
 //!
-//! The basic channel interface is given by [FarChannel].  Channels
-//! are created using the [new](FarChannelCreate::new) function, which
+//! The basic channel interface is given by [`FarChannel`].  Channels
+//! are created using the [`new`](FarChannelCreate::new) function, which
 //! takes a configuration object as its argument.  Examples of these
-//! can be found in the [config](crate::config) module.  Once a
-//! channel is set up, the [acquire](FarChannel::acquire) function is
+//! can be found in the [`config`](crate::config) module.  Once a
+//! channel is set up, the [`acquire`](FarChannel::acquire) function is
 //! used to conduct any initial negotiations (as with SOCKS5) and
 //! obtain information specifying the creation of one or more sockets.
 //! Raw sockets can be obtained through the
-//! [socket](FarChannelSocket::socket) function, though for more common use,
-//! [owned_flows](FarChannelOwnedFlows) or
-//! [borrowed_flows](FarChannelBorrowFlows) will be used to obtain a
+//! [`socket`](FarChannelSocket::socket) function, though for more common use,
+//! [`owned_flows`](FarChannelOwnedFlows) or
+//! [`borrowed_flows`](FarChannelBorrowFlows) will be used to obtain a
 //! traffic splitter instance.
 //!
 //! This more complex workflow is a consequence of the nature of
 //! far-links, and the operating demands of various protocols.  See
-//! [FarChannel] for more discussion.
+//! [`FarChannel`] for more discussion.
 //!
 //! ### Traffic Flows
 //!
@@ -76,19 +76,19 @@
 //! be split out into separate traffic flows for each peer, which then
 //! may need to conduct protocol negotiations of their own.  This is
 //! accomplished through two separate APIs, both of which allow for
-//! traffic flows (represented by the [Flow](crate::far::flows::Flow)
+//! traffic flows (represented by the [`Flow`](crate::far::flows::Flow)
 //! trait) with a single endpoint to be created.  Both sub-traits have
 //! similar behavior, but represent different usage patterns:
 //!
 //! - The borrowed flows API (characterized by
-//!   [BorrowedFlows](crate::far::flows::BorrowedFlows)) supports very simple
+//!   [`BorrowedFlows`](crate::far::flows::BorrowedFlows)) supports very simple
 //!   implementations, and is intended for simple usage patterns, such as
 //!   "one-shot" clients. Implementations generally represent a thin
 //!   abstraction, do not have internal buffering, and do not support sharing.
 //!
 //! - The owned flows API (characterized by
-//!   [OwnedFlowsInbound](crate::far::flows::OwnedFlowsInbound) and
-//!   [OwnedFlowsOutbound](crate::far::flows::OwnedFlowsOutbound)) supports more
+//!   [`OwnedFlowsInbound`](crate::far::flows::OwnedFlowsInbound) and
+//!   [`OwnedFlowsOutbound`](crate::far::flows::OwnedFlowsOutbound)) supports more
 //!   complicated implementations, and is suitable for general use.
 //!   Implementations support sharing and potentially inter-thread
 //!   communication, and thus will generally have internal buffering and
@@ -97,7 +97,7 @@
 //!   services or connectors, or anything acting like a server.
 //!
 //! Both traits support a `listen` function, which will listen for a
-//! packet and return a [Flow](crate::far::flows::Flow) corresponding
+//! packet and return a [`Flow`](crate::far::flows::Flow) corresponding
 //! to the peer address that sent it, as well as a `flow` function,
 //! which will obtain a `Flow` for a given peer address.
 //!
@@ -110,7 +110,7 @@
 //! it fails (this is a consequence of the Rust type system's
 //! restrictions on owned vs. mutable borrowed types).
 //!
-//! See [flows] for more information on specific traffic splitter
+//! See [`flows`] for more information on specific traffic splitter
 //! implementations.
 //!
 //! # Channel Types
@@ -119,18 +119,18 @@
 //! a summary of the different channel types:
 //!
 //! - Unix domain datagram sockets: provided by
-//!   [UnixFarChannel](crate::far::unix::UnixFarChannel)
+//!   [`UnixFarChannel`](crate::far::unix::UnixFarChannel)
 //!
-//! - UDP sockets: provided by [UDPFarChannel](crate::far::udp::UDPFarChannel)
+//! - UDP sockets: provided by [`UDPFarChannel`](crate::far::udp::UDPFarChannel)
 //!
 //! - Datagram Transport-Layer Security (DTLS) sessions: provided by
-//!   [DTLSFarChannel](crate::far::dtls::DTLSFarChannel)
+//!   [`DTLSFarChannel`](crate::far::dtls::DTLSFarChannel)
 //!
 //! - SOCKS5 proxied channels: provided by
-//!   [SOCKS5FarChannel](crate::far::socks5::SOCKS5FarChannel)
+//!   [`SOCKS5FarChannel`](crate::far::socks5::SOCKS5FarChannel)
 //!
 //! Each of these channel types has a corresponding configuration
-//! structure in [config](crate::config).
+//! structure in [`config`](crate::config).
 //!
 //! Some of these channel types (DTLS and SOCKS5) are constructed out
 //! of other channels.  These channels use type parameters to
@@ -143,7 +143,7 @@
 //!
 //! Generally speaking, the only viable option for authenticated
 //! far-link channels comes from
-//! [DTLSFarChannel](crate::far::dtls::DTLSFarChannel), through its
+//! [`DTLSFarChannel`](crate::far::dtls::DTLSFarChannel), through its
 //! PKI mechanism.  The nature of UDP traffic makes it very easy to
 //! spoof, and also makes it difficult to implement ordinary
 //! authentication protocols.  Unlike with near-links, GSSAPI is not
@@ -198,32 +198,32 @@ pub mod udp;
 #[cfg(feature = "unix")]
 pub mod unix;
 
-/// Helper trait for wrapping resolved [SocketAddr]s to produce
+/// Helper trait for wrapping resolved [`SocketAddr`]s to produce
 /// channel-specific `Resolved` values.
 pub trait FarChannelAcquired {
     /// Type of resolved values.
     ///
-    /// This will be aligned to [Param](FarChannelSocket::Param).
+    /// This will be aligned to [`Param`](FarChannelSocket::Param).
     type Resolved;
-    /// Type of errors that can occur when wrapping a resolved [SocketAddr].
+    /// Type of errors that can occur when wrapping a resolved [`SocketAddr`].
     type WrapError: Display + ScopedError;
 
-    /// Wrap a resolved [SocketAddr] to produce a
-    /// [Resolved](FarChannelAcquired::Resolved) value.
+    /// Wrap a resolved [`SocketAddr`] to produce a
+    /// [`Resolved`](FarChannelAcquired::Resolved) value.
     fn wrap(
         &self,
         resolved: SocketAddr
     ) -> Result<Self::Resolved, Self::WrapError>;
 }
 
-/// Helper trait for converting [Acquired](FarChannel::Acquired) types
-/// to [Param](FarChannelSocket::Param)s.
+/// Helper trait for converting [`Acquired`](FarChannel::Acquired) types
+/// to [`Param`](FarChannelSocket::Param)s.
 pub trait FarChannelAcquiredResolve: FarChannelAcquired {
     /// Type of errors that can occur when obtaining a resolver.
     type ResolverError: Display + ScopedError;
 
     /// Get the method by which to produce
-    /// [Resolved](FarChannelAcquired::Resolved) values.
+    /// [`Resolved`](FarChannelAcquired::Resolved) values.
     fn resolver<Ctx>(
         &self,
         caches: &mut Ctx,
@@ -277,7 +277,7 @@ pub trait FarChannelAcquiredResolve: FarChannelAcquired {
 ///   *several* concrete sockets, or a dynamic set of them.  For example, SOCKS5
 ///   negotiations may result in a DNS name as the address to which forwarded
 ///   UDP packets are to be sent, which can specify multiple concrete IP
-///   addresses that change over time (see [Resolver].
+///   addresses that change over time (see [`Resolver`].
 ///
 /// * In some cases (such as SOCKS5), *all* traffic will need to be transformed,
 ///   including wrapping packets and changing the destination address.  In other
@@ -299,35 +299,35 @@ pub trait FarChannelAcquiredResolve: FarChannelAcquired {
 /// The following is a summary of the process for creating and using a
 /// `FarChannel` instance.
 ///
-/// 1. The channel is created with the [new](FarChannelCreate::new) function.
-///    This takes both a [Config](FarChannelCreate::Config) and a binding
+/// 1. The channel is created with the [`new`](FarChannelCreate::new) function.
+///    This takes both a [`Config`](FarChannelCreate::Config) and a binding
 ///    address.
 ///
 /// 2. The acquisition phase is executed in order to perform any precursor
 ///    out-of-band negotiation requried to set up the channel. This will return
-///    an [Acquired](FarChannel::Acquired) result.
+///    an [`Acquired`](FarChannel::Acquired) result.
 ///
 /// 3. The upstream user of the channel uses the
-///    [Acquired](FarChannel::Acquired) result to create one or more
-///    [Param](FarChannelSocket::Param) values, which represent information for
+///    [`Acquired`](FarChannel::Acquired) result to create one or more
+///    [`Param`](FarChannelSocket::Param) values, which represent information for
 ///    creating sockets and/or flows.  This is external to the channel, and may
-///    use functionality such as [Resolver].
+///    use functionality such as [`Resolver`].
 ///
-/// 4. Each [Param](FarChannelSocket::Param) value is used to create a traffic
-///    flow instance using the [owned_flows](FarChannelOwnedFlows::owned_flows)
-///    or [borrowed_flows](FarChannelBorrowFlows::borrowed_flows) functionss. In
+/// 4. Each [`Param`](FarChannelSocket::Param) value is used to create a traffic
+///    flow instance using the [`owned_flows`](FarChannelOwnedFlows::owned_flows)
+///    or [`borrowed_flows`](FarChannelBorrowFlows::borrowed_flows) functionss. In
 ///    most cases, obtaining `Flows` in this way will be the preferable option.
 ///
-/// 5. If [borrowed_flows](FarChannelBorrowFlows::borrowed_flows) or
-///    [borrowed_flows](FarChannelOwnedFlows::owned_flows) is used, traffic will
+/// 5. If [`borrowed_flows`](FarChannelBorrowFlows::borrowed_flows) or
+///    [`borrowed_flows`](FarChannelOwnedFlows::owned_flows) is used, traffic will
 ///    be split into distinct flows using the borrowed or owned flows APIs (see
-///    [flows]).  This may involve session negotiations once a flow is
+///    [`flows`]).  This may involve session negotiations once a flow is
 ///    established.
 pub trait FarChannel: Sized {
     /// The result of the acquisition phase.
     ///
     /// This will be processed by the channel's upstream user to
-    /// create one or more [Param](FarChannelSocket::Param)s.
+    /// create one or more [`Param`](FarChannelSocket::Param)s.
     type Acquired;
     /// Type of negotiation state.
     type AcquireState;
@@ -348,8 +348,8 @@ pub trait FarChannel: Sized {
     /// negotiation necessary to establish the channel, and return the
     /// information resulting from this process.  This information
     /// will then be used to produce one or more
-    /// [Param](FarChannelSocket::Param)s for use in the
-    /// [socket](FarChannelSocket::socket) and flows steps.
+    /// [`Param`](FarChannelSocket::Param)s for use in the
+    /// [`socket`](FarChannelSocket::socket) and flows steps.
     ///
     /// In the SOCKS5 channel implementation, this step performs the
     /// SOCKS5 negotiation necessary to establish the UDP association.
@@ -430,22 +430,21 @@ pub trait FarChannelSocket: Sized {
     type SocketError: Display + ScopedError;
     /// Create a basic socket.
     ///
-    /// This will create a socket from a [Param](Self::Param).  In
+    /// This will create a socket from a [`Param`](Self::Param).  In
     /// general, this socket will receive traffic from multiple
-    /// sources, and thus cannot directly implement the
-    /// [Read](std::io::Read) and [Write](std::io::Write) traits.  In
-    /// most use cases, it is preferable to use the
-    /// [borrowed_flows](FarChannelBorrowFlows::borrowed_flows) or
-    /// [owned_flows](FarChannelOwnedFlows::owned_flows) function, as
-    /// this provides the ability to split traffic into separate flows
-    /// that do implement `Read` and `Write`.
+    /// sources, and thus cannot directly implement the [`Read`] and
+    /// [`Write`] traits.  In most use cases, it is preferable to use
+    /// the [`borrowed_flows`](FarChannelBorrowFlows::borrowed_flows)
+    /// or [`owned_flows`](FarChannelOwnedFlows::owned_flows)
+    /// function, as this provides the ability to split traffic into
+    /// separate flows that do implement `Read` and `Write`.
     fn socket(
         &self,
         param: &Self::Param
     ) -> Result<Self::Socket, Self::SocketError>;
 }
 
-/// Subtrait for creating [FarChannel]s from configuration parameters.
+/// Subtrait for creating [`FarChannel`]s from configuration parameters.
 pub trait FarChannelCreate: FarChannel {
     /// Configuration information used to create the channel.
     type Config;
@@ -471,11 +470,11 @@ where
     <Self::Socket as Socket>::Addr: TryFrom<Xfrm::LocalAddr>,
     InnerXfrm: DatagramXfrm {
     /// Type of errors that can be returned from
-    /// [wrap_xfrm](FarChannelXfrm::wrap_xfrm).
+    /// [`wrap_xfrm`](FarChannelXfrm::wrap_xfrm).
     type XfrmError: Display + ScopedError;
 
     /// Create an instance of
-    /// [Xfrm](FarChannelXfrm::Xfrm) from `xfrm`.
+    /// [`Xfrm`](FarChannelXfrm::Xfrm) from `xfrm`.
     ///
     /// This should wrap the type `InnerXfrm` to obtain an instance
     /// of `Xfrm`.  If `Xfrm` is the same as `InnerXfrm`,
@@ -487,35 +486,35 @@ where
     ) -> Result<Xfrm, Self::XfrmError>;
 }
 
-/// Trait for [FarChannel]s that can construct
-/// [BorrowedFlows](crate::far::flows::BorrowedFlows) instances.
+/// Trait for [`FarChannel`]s that can construct
+/// [`BorrowedFlows`](crate::far::flows::BorrowedFlows) instances.
 ///
 /// This trait represents channels that can construct a traffic
 /// splitter instance around a socket created by the channel.  The
 /// type of the traffic splitter is given by `F`, though the exact
-/// type of [Flow](crate::far::flows::Flow) instances the resulting
-/// `F` instance will produce depends on the [BorrowedFlowNegotiator]
-/// type [Nego](FarChannelBorrowFlows::Nego) that is defined in this
+/// type of [`Flow`](crate::far::flows::Flow) instances the resulting
+/// `F` instance will produce depends on the [`BorrowedFlowNegotiator`]
+/// type [`Nego`](FarChannelBorrowFlows::Nego) that is defined in this
 /// trait.
 ///
 /// # Usage
 ///
-/// The [owned_flows](FarChannelBorrowFlows::borrowed_flows) function
+/// The [`owned_flows`](FarChannelBorrowFlows::borrowed_flows) function
 /// is called to obtain a traffic splitter instance of type `F`,
 /// created from a socket obtained from the implementing channel.
 /// Once this is done, the
-/// [BorrowedFlows](crate::far::flows::BorrowedFlows) trait's API can
-/// be used to obtain individual [Flow](crate::far::flows::Flow)s
+/// [`BorrowedFlows`](crate::far::flows::BorrowedFlows) trait's API can
+/// be used to obtain individual [`Flow`](crate::far::flows::Flow)s
 ///
 /// # Implementation
 ///
 /// Channels should generally implement both this trait as well as
-/// [FarChannelOwnedFlows].  See [flows] for details on the
+/// [`FarChannelOwnedFlows`].  See [`flows`] for details on the
 /// differences between the two traits.
 ///
 /// Most implementations will only need to provide the
-/// [Nego](FarChannelBorrowFlows::Nego) type definition; the default
-/// implementation of [owned_flows](FarChannelBorrowFlows::borrowed_flows)
+/// [`Nego`](FarChannelBorrowFlows::Nego) type definition; the default
+/// implementation of [`owned_flows`](FarChannelBorrowFlows::borrowed_flows)
 /// shoul be sufficient for all purposes.
 pub trait FarChannelFlows<Xfrm, InnerXfrm>:
     FarChannelXfrm<Xfrm, InnerXfrm>
@@ -566,7 +565,7 @@ where
     /// This will create an instance of the type `F`, using a socket
     /// created from `param`.  Once created, the flows structure can
     /// be used to split traffic into distinct traffic
-    /// [Flow](crate::far::flows::Flow)s for each peer address.
+    /// [`Flow`](crate::far::flows::Flow)s for each peer address.
     fn flows(
         &self,
         config: FlowsConfig,
@@ -610,12 +609,12 @@ where
     }
 }
 
-/// Result from [resolver](FarChannelAcquiredResolve::resolver).
+/// Result from [`resolver`](FarChannelAcquiredResolve::resolver).
 pub enum AcquiredResolver<Resolved> {
     /// A dynamic set of addresses that must be acquired using a
-    /// [Resolver].
+    /// [`Resolver`].
     Resolve {
-        /// [Resolver] to use to acquire addresses.
+        /// [`Resolver`] to use to acquire addresses.
         resolver: Resolver<SocketAddr>
     },
     /// A static set of socket parameters that does not change with time.
@@ -630,7 +629,7 @@ pub enum AcquiredResolver<Resolved> {
     }
 }
 
-/// Common error to be produced for [wrap](FarChannelAcquired::wrap)
+/// Common error to be produced for [`wrap`](FarChannelAcquired::wrap)
 /// for all types that only have static resolution.
 #[derive(Debug)]
 pub enum AcquiredResolveStaticError {
@@ -642,10 +641,10 @@ pub enum AcquiredResolveStaticError {
 /// traffic splitter instance.
 #[derive(Debug)]
 pub enum FarChannelFlowsError<Socket, Xfrm, InboundNego, OutboundNego> {
-    /// Error occurred while wrapping the inner [DatagramXfrm] instance.
+    /// Error occurred while wrapping the inner [`DatagramXfrm`] instance.
     Xfrm {
         /// The error occurred while wrapping the inner
-        /// [DatagramXfrm] instance.
+        /// [`DatagramXfrm`] instance.
         xfrm: Xfrm
     },
     /// Error occurred while obtaining the socket.
