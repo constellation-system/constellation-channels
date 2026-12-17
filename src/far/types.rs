@@ -502,6 +502,33 @@ pub struct CompoundFarChannelsTypes<
     udp: PhantomData<UDP>
 }
 
+/// A standard implementation of [`DatagramSelectorPollTypes`] using
+/// [`FarChannels`].
+///
+/// This will construct a [`DatagramSelectorPollTypes`] that uses
+/// [`FarChannels`] with a [`FarChannelsTypes`].
+///
+/// # Type Parameters
+///
+/// - `InMsg`: Type of inbound messages.
+///
+/// - `OutMsg`: Type of outbound messages.
+///
+/// - `Wrapper`: Type of wrapped inbound messages.
+///
+/// - `MsgAuth`: Type of message authenticators.
+///
+/// - `Epochs`: Type of ID generators for epochs.
+///
+/// - `Resolve`: Type of resolvers.
+///
+/// - `Msgs`: Type of message outboxes.
+///
+/// - `Recv`: Type of message receivers.
+///
+/// - `Types`: [`FarChannelsTypes`] type trait instance.
+///
+/// - `Ctx`: Type of contexts.
 pub type FarChannelsDatagramSelectorPollTypes<
     InMsg,
     OutMsg,
@@ -561,6 +588,43 @@ pub type FarChannelsDatagramSelectorPollTypes<
         Ctx
     >;
 
+/// A standard implementation of [`DatagramSelectorPollTypes`] using
+/// [`CompoundFarChannel`]s.
+///
+/// This will construct a [`FarChannelsDatagramSelectorPollTypes`]
+/// that uses [`FarChannels`] with [`CompoundFarChannelsTypes`].
+///
+/// # Type Parameters
+///
+/// - `InMsg`: Type of inbound messages.
+///
+/// - `OutMsg`: Type of outbound messages.
+///
+/// - `Wrapper`: Type of wrapped inbound messages.
+///
+/// - `Enc`: Type of [`Encoder`]s for outbound messages.
+///
+/// - `Dec`: Type of [`Decoder`]s for inbound messages.
+///
+/// - `AuthNChan`: Type of authenticated sessions.
+///
+/// - `SessAuthN`: Type of session authenticators.
+///
+/// - `MsgAuth`: Type of message authenticators.
+///
+/// - `Unix`: The base [`DatagramXfrm`] for Unix sockets.
+///
+/// - `UDP`: The base [`DatagramXfrm`] for UDP sockets.
+///
+/// - `Epochs`: Type of ID generators for epochs.
+///
+/// - `Resolve`: Type of resolvers.
+///
+/// - `Msgs`: Type of message outboxes.
+///
+/// - `Recv`: Type of message receivers.
+///
+/// - `Ctx`: Type of contexts.
 pub type CompoundFarChannelsDatagramSelectorPollTypes<
     InMsg,
     OutMsg,
@@ -599,11 +663,45 @@ pub type CompoundFarChannelsDatagramSelectorPollTypes<
     Ctx
 >;
 
+/// Standard implementation for datagram-based streams using
+/// [`CompoundFarChannel`]s.
+///
+/// # Type Parameters
+///
+/// - `InMsg`: Type of inbound messages.
+///
+/// - `OutMsg`: Type of outbound messages.
+///
+/// - `Unix`: The base [`DatagramXfrm`] for Unix sockets.
+///
+/// - `UDP`: The base [`DatagramXfrm`] for UDP sockets.
+///
+/// - `Enc`: Type of [`Encoder`]s for outbound messages.
+///
+/// - `Dec`: Type of [`Decoder`]s for inbound messages.
 pub type CompoundFarChannelsDatagramChan<InMsg, OutMsg, Unix, UDP, Enc, Dec> =
     RefCellStream<
         DatagramCodecStream<OutMsg, InMsg, CompoundFlow<Unix, UDP>, Enc, Dec>
     >;
 
+/// Standard implementation for [`BasicAuthNed`]s containing
+/// datagram-based streams using [`CompoundFarChannel`]s.
+///
+/// # Type Parameters
+///
+/// - `Prin`: Type of session principals.
+///
+/// - `InMsg`: Type of inbound messages.
+///
+/// - `OutMsg`: Type of outbound messages.
+///
+/// - `Unix`: The base [`DatagramXfrm`] for Unix sockets.
+///
+/// - `UDP`: The base [`DatagramXfrm`] for UDP sockets.
+///
+/// - `Enc`: Type of [`Encoder`]s for outbound messages.
+///
+/// - `Dec`: Type of [`Decoder`]s for inbound messages.
 pub type CompoundFarChannelsBasicAuthNedDatagramChan<
     Prin,
     InMsg,
@@ -617,6 +715,17 @@ pub type CompoundFarChannelsBasicAuthNedDatagramChan<
     CompoundFarChannelsDatagramChan<InMsg, OutMsg, Unix, UDP, Enc, Dec>
 >;
 
+/// Standard implementation for
+/// [`LargeObjProto`](constellation_streams::large_obj::LargeObjProto)-based
+/// streams using [`CompoundFarChannel`]s.
+///
+/// # Type Parameters
+///
+/// - `Hash`: Type of [`HashAlgo`] to use.
+///
+/// - `Unix`: The base [`DatagramXfrm`] for Unix sockets.
+///
+/// - `UDP`: The base [`DatagramXfrm`] for UDP sockets.
 pub type CompoundFarChannelsLargeObjChan<Hash, Unix, UDP> = RefCellStream<
     DatagramCodecStream<
         LargeObjMsg<<Hash as HashAlgo>::HashID>,
@@ -627,9 +736,51 @@ pub type CompoundFarChannelsLargeObjChan<Hash, Unix, UDP> = RefCellStream<
     >
 >;
 
+/// Standard implementation for [`BasicAuthNed`]s containing
+/// [`LargeObjProto`](constellation_streams::large_obj::LargeObjProto)-based
+/// streams using [`CompoundFarChannel`]s.
+///
+/// # Type Parameters
+///
+/// - `Prin`: Type of session principals.
+///
+/// - `InMsg`: Type of inbound messages.
+///
+/// - `OutMsg`: Type of outbound messages.
+///
+/// - `Enc`: Type of [`Encoder`]s for outbound messages.
+///
+/// - `Dec`: Type of [`Decoder`]s for inbound messages.
 pub type CompoundFarChannelsBasicAuthNedLargeObjChan<Prin, Hash, Unix, UDP> =
     BasicAuthNed<Prin, CompoundFarChannelsLargeObjChan<Hash, Unix, UDP>>;
 
+/// A standard implementation of [`LargeObjSelectorPollTypes`] using
+/// [`FarChannels`].
+///
+/// This will construct a [`LargeObjSelectorPollTypes`] that uses
+/// [`FarChannels`] with [`CompoundFarChannelsTypes`].
+///
+/// # Type Parameters
+///
+/// - `InMsg`: Type of inbound messages.
+///
+/// - `OutMsg`: Type of outbound messages.
+///
+/// - `LargeObjWrapper`: Type of wrapped inbound large object protocol
+///   messages.
+///
+/// - `LargeObjMsgAuth`: Type of large object protocol message
+///   authenticators.
+///
+/// - `Epochs`: Type of ID generators for epochs.
+///
+/// - `Resolve`: Type of resolvers.
+///
+/// - `Types`: [`FarChannelsTypes`] type trait instance.
+///
+/// - `LargeObjTypes`: [`LargeObjProtoTypes`] type trait instance.
+///
+/// - `Ctx`: Type of contexts.
 pub type FarChannelsLargeObjSelectorPollTypes<
     InMsg,
     OutMsg,
@@ -687,6 +838,39 @@ pub type FarChannelsLargeObjSelectorPollTypes<
         Ctx
     >;
 
+/// A standard implementation of [`LargeObjSelectorPollTypes`] using
+/// [`CompoundFarChannel`]s.
+///
+/// This will construct a [`FarChannelsLargeObjSelectorPollTypes`] that uses
+/// [`FarChannels`] with [`CompoundFarChannelsTypes`].
+///
+/// # Type Parameters
+///
+/// - `InMsg`: Type of inbound messages.
+///
+/// - `OutMsg`: Type of outbound messages.
+///
+/// - `LargeObjWrapper`: Type of wrapped inbound large object protocol
+///   messages.
+///
+/// - `LargeObjMsgAuth`: Type of large object protocol message
+///   authenticators.
+///
+/// - `AuthNChan`: Type of authenticated sessions.
+///
+/// - `SessAuthN`: Type of session authenticators.
+///
+/// - `Unix`: The base [`DatagramXfrm`] for Unix sockets.
+///
+/// - `UDP`: The base [`DatagramXfrm`] for UDP sockets.
+///
+/// - `Epochs`: Type of ID generators for epochs.
+///
+/// - `Resolve`: Type of resolvers.
+///
+/// - `LargeObjTypes`: [`LargeObjProtoTypes`] type trait instance.
+///
+/// - `Ctx`: Type of contexts.
 pub type CompoundFarChannelsLargeObjSelectorPollTypes<
     InMsg,
     OutMsg,
@@ -729,6 +913,33 @@ pub type CompoundFarChannelsLargeObjSelectorPollTypes<
     Ctx
 >;
 
+/// A standard implementation of [`DatagramDispatchTypes`] using
+/// [`FarChannels`].
+///
+/// This will construct a [`DatagramDispatchTypes`] that uses
+/// [`FarChannels`] with a [`FarChannelsTypes`].
+///
+/// # Type Parameters
+///
+/// - `InMsg`: Type of inbound messages.
+///
+/// - `OutMsg`: Type of outbound messages.
+///
+/// - `Wrapper`: Type of wrapped inbound messages.
+///
+/// - `MsgAuth`: Type of message authenticators.
+///
+/// - `Epochs`: Type of ID generators for epochs.
+///
+/// - `Resolve`: Type of resolvers.
+///
+/// - `Msgs`: Type of message outboxes.
+///
+/// - `Recv`: Type of message receivers.
+///
+/// - `Types`: [`FarChannelsTypes`] type trait instance.
+///
+/// - `Ctx`: Type of contexts.
 pub type FarChannelsDatagramDispatchTypes<
     InMsg,
     OutMsg,
@@ -788,6 +999,43 @@ pub type FarChannelsDatagramDispatchTypes<
         Ctx
     >;
 
+/// A standard implementation of [`DatagramDispatchTypes`] using
+/// [`CompoundFarChannel`]s.
+///
+/// This will construct a [`FarChannelsDatagramDispatchTypes`]
+/// that uses [`FarChannels`] with [`CompoundFarChannelsTypes`].
+///
+/// # Type Parameters
+///
+/// - `InMsg`: Type of inbound messages.
+///
+/// - `OutMsg`: Type of outbound messages.
+///
+/// - `Wrapper`: Type of wrapped inbound messages.
+///
+/// - `Enc`: Type of [`Encoder`]s for outbound messages.
+///
+/// - `Dec`: Type of [`Decoder`]s for inbound messages.
+///
+/// - `AuthNChan`: Type of authenticated sessions.
+///
+/// - `SessAuthN`: Type of session authenticators.
+///
+/// - `MsgAuth`: Type of message authenticators.
+///
+/// - `Unix`: The base [`DatagramXfrm`] for Unix sockets.
+///
+/// - `UDP`: The base [`DatagramXfrm`] for UDP sockets.
+///
+/// - `Epochs`: Type of ID generators for epochs.
+///
+/// - `Resolve`: Type of resolvers.
+///
+/// - `Msgs`: Type of message outboxes.
+///
+/// - `Recv`: Type of message receivers.
+///
+/// - `Ctx`: Type of contexts.
 pub type CompoundFarChannelsDatagramDispatchTypes<
     InMsg,
     OutMsg,
@@ -826,6 +1074,33 @@ pub type CompoundFarChannelsDatagramDispatchTypes<
     Ctx
 >;
 
+/// A standard implementation of [`LargeObjDispatchTypes`] using
+/// [`FarChannels`].
+///
+/// This will construct a [`LargeObjDispatchTypes`] that uses
+/// [`FarChannels`] with [`CompoundFarChannelsTypes`].
+///
+/// # Type Parameters
+///
+/// - `InMsg`: Type of inbound messages.
+///
+/// - `OutMsg`: Type of outbound messages.
+///
+/// - `LargeObjWrapper`: Type of wrapped inbound large object protocol
+///   messages.
+///
+/// - `LargeObjMsgAuth`: Type of large object protocol message
+///   authenticators.
+///
+/// - `Epochs`: Type of ID generators for epochs.
+///
+/// - `Resolve`: Type of resolvers.
+///
+/// - `Types`: [`FarChannelsTypes`] type trait instance.
+///
+/// - `LargeObjTypes`: [`LargeObjProtoTypes`] type trait instance.
+///
+/// - `Ctx`: Type of contexts.
 pub type FarChannelsLargeObjDispatchTypes<
     InMsg,
     OutMsg,
@@ -883,6 +1158,39 @@ pub type FarChannelsLargeObjDispatchTypes<
         Ctx
     >;
 
+/// A standard implementation of [`LargeObjDispatchTypes`] using
+/// [`CompoundFarChannel`]s.
+///
+/// This will construct a [`FarChannelsLargeObjDispatchTypes`] that uses
+/// [`FarChannels`] with [`CompoundFarChannelsTypes`].
+///
+/// # Type Parameters
+///
+/// - `InMsg`: Type of inbound messages.
+///
+/// - `OutMsg`: Type of outbound messages.
+///
+/// - `LargeObjWrapper`: Type of wrapped inbound large object protocol
+///   messages.
+///
+/// - `LargeObjMsgAuth`: Type of large object protocol message
+///   authenticators.
+///
+/// - `AuthNChan`: Type of authenticated sessions.
+///
+/// - `SessAuthN`: Type of session authenticators.
+///
+/// - `Unix`: The base [`DatagramXfrm`] for Unix sockets.
+///
+/// - `UDP`: The base [`DatagramXfrm`] for UDP sockets.
+///
+/// - `Epochs`: Type of ID generators for epochs.
+///
+/// - `Resolve`: Type of resolvers.
+///
+/// - `LargeObjTypes`: [`LargeObjProtoTypes`] type trait instance.
+///
+/// - `Ctx`: Type of contexts.
 pub type CompoundFarChannelsLargeObjDispatchTypes<
     InMsg,
     OutMsg,
@@ -925,6 +1233,33 @@ pub type CompoundFarChannelsLargeObjDispatchTypes<
     Ctx
 >;
 
+/// A standard implementation of [`DatagramMulticastPollTypes`] using
+/// [`FarChannels`].
+///
+/// This will construct a [`DatagramMulticastPollTypes`] that uses
+/// [`FarChannels`] with a [`FarChannelsTypes`].
+///
+/// # Type Parameters
+///
+/// - `InMsg`: Type of inbound messages.
+///
+/// - `OutMsg`: Type of outbound messages.
+///
+/// - `Wrapper`: Type of wrapped inbound messages.
+///
+/// - `MsgAuth`: Type of message authenticators.
+///
+/// - `Epochs`: Type of ID generators for epochs.
+///
+/// - `Resolve`: Type of resolvers.
+///
+/// - `Msgs`: Type of message outboxes.
+///
+/// - `Recv`: Type of message receivers.
+///
+/// - `Types`: [`FarChannelsTypes`] type trait instance.
+///
+/// - `Ctx`: Type of contexts.
 pub type FarChannelsDatagramMulticastPollTypes<
     InMsg,
     OutMsg,
@@ -984,6 +1319,43 @@ pub type FarChannelsDatagramMulticastPollTypes<
         Ctx
     >;
 
+/// A standard implementation of [`DatagramMulticastPollTypes`] using
+/// [`CompoundFarChannel`]s.
+///
+/// This will construct a [`FarChannelsDatagramMulticastPollTypes`]
+/// that uses [`FarChannels`] with [`CompoundFarChannelsTypes`].
+///
+/// # Type Parameters
+///
+/// - `InMsg`: Type of inbound messages.
+///
+/// - `OutMsg`: Type of outbound messages.
+///
+/// - `Wrapper`: Type of wrapped inbound messages.
+///
+/// - `Enc`: Type of [`Encoder`]s for outbound messages.
+///
+/// - `Dec`: Type of [`Decoder`]s for inbound messages.
+///
+/// - `AuthNChan`: Type of authenticated sessions.
+///
+/// - `SessAuthN`: Type of session authenticators.
+///
+/// - `MsgAuth`: Type of message authenticators.
+///
+/// - `Unix`: The base [`DatagramXfrm`] for Unix sockets.
+///
+/// - `UDP`: The base [`DatagramXfrm`] for UDP sockets.
+///
+/// - `Epochs`: Type of ID generators for epochs.
+///
+/// - `Resolve`: Type of resolvers.
+///
+/// - `Msgs`: Type of message outboxes.
+///
+/// - `Recv`: Type of message receivers.
+///
+/// - `Ctx`: Type of contexts.
 pub type CompoundFarChannelsDatagramMulticastPollTypes<
     InMsg,
     OutMsg,
@@ -1022,6 +1394,33 @@ pub type CompoundFarChannelsDatagramMulticastPollTypes<
     Ctx
 >;
 
+/// A standard implementation of [`LargeObjMulticastPollTypes`] using
+/// [`FarChannels`].
+///
+/// This will construct a [`LargeObjMulticastPollTypes`] that uses
+/// [`FarChannels`] with [`CompoundFarChannelsTypes`].
+///
+/// # Type Parameters
+///
+/// - `InMsg`: Type of inbound messages.
+///
+/// - `OutMsg`: Type of outbound messages.
+///
+/// - `LargeObjWrapper`: Type of wrapped inbound large object protocol
+///   messages.
+///
+/// - `LargeObjMsgAuth`: Type of large object protocol message
+///   authenticators.
+///
+/// - `Epochs`: Type of ID generators for epochs.
+///
+/// - `Resolve`: Type of resolvers.
+///
+/// - `Types`: [`FarChannelsTypes`] type trait instance.
+///
+/// - `LargeObjTypes`: [`LargeObjProtoTypes`] type trait instance.
+///
+/// - `Ctx`: Type of contexts.
 pub type FarChannelsLargeObjMulticastPollTypes<
     InMsg,
     OutMsg,
@@ -1079,6 +1478,39 @@ pub type FarChannelsLargeObjMulticastPollTypes<
         Ctx
     >;
 
+/// A standard implementation of [`LargeObjMulticastPollTypes`] using
+/// [`CompoundFarChannel`]s.
+///
+/// This will construct a [`FarChannelsLargeObjMulticastPollTypes`] that uses
+/// [`FarChannels`] with [`CompoundFarChannelsTypes`].
+///
+/// # Type Parameters
+///
+/// - `InMsg`: Type of inbound messages.
+///
+/// - `OutMsg`: Type of outbound messages.
+///
+/// - `LargeObjWrapper`: Type of wrapped inbound large object protocol
+///   messages.
+///
+/// - `LargeObjMsgAuth`: Type of large object protocol message
+///   authenticators.
+///
+/// - `AuthNChan`: Type of authenticated sessions.
+///
+/// - `SessAuthN`: Type of session authenticators.
+///
+/// - `Unix`: The base [`DatagramXfrm`] for Unix sockets.
+///
+/// - `UDP`: The base [`DatagramXfrm`] for UDP sockets.
+///
+/// - `Epochs`: Type of ID generators for epochs.
+///
+/// - `Resolve`: Type of resolvers.
+///
+/// - `LargeObjTypes`: [`LargeObjProtoTypes`] type trait instance.
+///
+/// - `Ctx`: Type of contexts.
 pub type CompoundFarChannelsLargeObjMulticastPollTypes<
     InMsg,
     OutMsg,

@@ -756,7 +756,7 @@ pub type CompoundNearDuplexNegoTypes<
 /// [`NearChannels`].
 ///
 /// This will construct a [`DatagramSelectorPollTypes`] that uses
-/// [`NearChannels`] with a [`NearDuplexNegoTypes`].
+/// [`NearChannels`] with a [`NearDuplexNegoTypes`] instance.
 ///
 /// # Type Parameters
 ///
@@ -820,7 +820,7 @@ pub type NearChannelsDatagramSelectorPollTypes<
 /// [`compound`](crate::near::compound) [`NearChannels`].
 ///
 /// This will construct a [`NearChannelsDatagramSelectorPollTypes`]
-/// that uses [`NearChannels`] with a [`CompoundNearDuplexNegoTypes`].
+/// that uses [`NearChannels`] with [`CompoundNearDuplexNegoTypes`].
 ///
 /// # Type Parameters
 ///
