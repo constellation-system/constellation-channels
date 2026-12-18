@@ -149,7 +149,6 @@
 #[cfg(feature = "socks5")]
 use std::fmt::Debug;
 use std::fmt::Display;
-use std::fmt::Formatter;
 use std::io::Error;
 use std::io::ErrorKind;
 use std::io::Read;
