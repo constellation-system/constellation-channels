@@ -16,6 +16,12 @@
 // License along with this program.  If not, see
 // <https://www.gnu.org/licenses/>.
 
+//! Channel registry for near channels.
+//!
+//! This module provides [`NearChannels`], a [`Channels`]
+//! implementation for near channels.  This permits a set of incoming
+//! and outgoing channels to be managed for an entire application.
+
 use std::collections::HashMap;
 use std::collections::HashSet;
 use std::collections::hash_map::Entry;
@@ -99,8 +105,8 @@ pub struct NearChannelID(usize);
 
 /// Generic type used in duplex channels.
 ///
-/// This is necessary as unlike [FarChannel](crate::far::FarChannel)s,
-/// [NearChannel]s have distinct types for inbound and outbound
+/// This is necessary as unlike [`FarChannel`](crate::far::FarChannel)s,
+/// [`NearChannel`]s have distinct types for inbound and outbound
 /// sessions.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DuplexValue<Accept, Conn> {
@@ -148,13 +154,13 @@ where
 struct ConnectorEntry<Types>
 where
     Types: NearSessionNegoTypes {
-    /// The [NearConnector] used to establish sessions.
+    /// The [`NearConnector`] used to establish sessions.
     channel: Types::Channel,
     /// The request endpoint.
     ///
     /// This may differ from the session's endpoint.
     req_endpoint: Types::Endpoint,
-    /// The [Negotiator] used to shut down sessions.
+    /// The [`Negotiator`] used to shut down sessions.
     shutdown: Types::ShutdownNego,
     /// The current state of negotiations.
     ///
@@ -175,15 +181,15 @@ where
     Types: NearDuplexNegoTypes {
     /// Base configuration used to create connectors.
     config: Types::OutConfig,
-    /// [SessionAuthN] used to authenticate incoming sessions.
+    /// [`SessionAuthN`] used to authenticate incoming sessions.
     in_authn: Types::InAuthN,
-    /// [SessionAuthN] used to authenticate outgoing sessions.
+    /// [`SessionAuthN`] used to authenticate outgoing sessions.
     out_authn: Types::OutAuthN,
     /// Acceptor for incoming sessions.
     acceptor: Types::InChannel,
-    /// [Negotiator] used to shut down incoming sessions.
+    /// [`Negotiator`] used to shut down incoming sessions.
     shutdown: Types::InShutdownNego,
-    /// [Token] associated with `acceptor`.
+    /// [`Token`] associated with `acceptor`.
     token: Token,
     /// Retry delay for acceptor.
     retry_when: Option<Instant>,
@@ -191,7 +197,7 @@ where
     accept_tokens: HashMap<Types::InEndpoint, Token>,
     /// Session information for each endpoint, for outgoing sessions.
     conn_tokens: HashMap<Types::OutEndpoint, Token>,
-    /// Negotiation states corresponding to each [Token].
+    /// Negotiation states corresponding to each [`Token`].
     ///
     /// Each `Token` in this table must have exactly one entry in
     /// either `accept_tokens` or `conn_tokens`.
@@ -210,11 +216,11 @@ where
     Types: NearDuplexNegoTypes {
     /// Base configuration used to create connectors.
     config: Types::OutConfig,
-    /// [SessionAuthN] used to authenticate sessions.
+    /// [`SessionAuthN`] used to authenticate sessions.
     authn: Types::OutAuthN,
     /// Session information for each endpoint.
     tokens: HashMap<Types::OutEndpoint, Token>,
-    /// Negotiation states corresponding to each [Token].
+    /// Negotiation states corresponding to each [`Token`].
     ///
     /// Each `Token` in this table must have exactly one entry in
     /// `tokens`.
@@ -225,11 +231,11 @@ where
 struct InboundChannelMode<Types>
 where
     Types: NearDuplexNegoTypes {
-    /// [SessionAuthN] used to authenticate sessions.
+    /// [`SessionAuthN`] used to authenticate sessions.
     authn: Types::InAuthN,
     /// Acceptor for incoming sessions.
     acceptor: Types::InChannel,
-    /// [Negotiator] used to shut down sessions.
+    /// [`Negotiator`] used to shut down sessions.
     shutdown: Types::InShutdownNego,
     /// Token for acceptor.
     token: Token,
@@ -237,7 +243,7 @@ where
     retry_when: Option<Instant>,
     /// Session information for each endpoint.
     tokens: HashMap<Types::InEndpoint, Token>,
-    /// Negotiation states corresponding to each [Token].
+    /// Negotiation states corresponding to each [`Token`].
     ///
     /// Each `Token` in this table must have exactly one entry in
     /// `tokens`.
@@ -246,9 +252,9 @@ where
 
 /// Representation of a mode in which a given channel operates.
 ///
-/// This effectively acts as most of the state of the [ChannelEntry].
+/// This effectively acts as most of the state of the [`ChannelEntry`].
 ///
-/// Unlike [FarChannel](crate::far::FarChannel)s, [NearChannel]s have
+/// Unlike [`FarChannel`](crate::far::FarChannel)s, [`NearChannel`]s have
 /// differing incoming and outgoing types.  This means that the
 /// incoming and outgoing channels are logically associated with each
 /// other in duplex mode as opposed to being the same type.  Also,
@@ -268,7 +274,7 @@ where
 
 /// Information about a given logical channel configuration.
 ///
-/// Unlike [FarChannel](crate::far::FarChannel)s, [NearChannel]s have
+/// Unlike [`FarChannel`](crate::far::FarChannel)s, [`NearChannel`]s have
 /// differing incoming and outgoing types.  This means that incoming
 /// and outgoing channels are managed separately, and are only
 /// associated together logically.
@@ -302,6 +308,39 @@ where
     retry: Retry
 }
 
+/// Channel registry for near channels.
+///
+/// This is a [`Channels`] implementation for near channels,
+/// permitting the complete set of sessions on some number of channels
+/// to be managed for the entire application.
+///
+/// # Usage
+///
+/// The primary usage of this type is through the [`Channels`] trait
+/// API (including [`ChannelsListen`] and [`ChannelsShutdown`]).
+///
+/// ## Creation
+///
+/// A `NearChannels` is created using its [`CreateWithParam`]
+/// instance, using the context type as the parameter.  The
+/// configuration object describes a set of channels to set up.
+///
+/// # Channel Directions
+///
+/// Unlike [`FarChannel`](crate::far::FarChannel)s, [`NearChannel`]s have
+/// differing incoming and outgoing types.  This means that incoming
+/// and outgoing channels are managed separately, and are only
+/// associated together logically.
+///
+/// There are three configurations that a given logical channel may take:
+///
+/// - **Duplex**: Both incoming and outgoing sessions.  In a duplex channel, an
+///   incoming and outgoing connection to the same principal will be considered
+///   equivalent for the purposes of deduplication.
+///
+/// - **Accept-only**: Only incoming sessions.
+///
+/// - **Connect-only**: Only outgoing sessions.
 pub struct NearChannels<Types>
 where
     Types: NearDuplexNegoTypes {
@@ -314,6 +353,11 @@ where
     tokens: HashMap<Token, NearChannelID>
 }
 
+/// Dummy type of channel parameters for near channels.
+///
+/// Near channels are connection-based and therefore have no notion of
+/// a "channel parameter" like far channels do.  This type is a
+/// placeholder.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct NearChannelParam;
 
@@ -333,18 +377,30 @@ enum StepResult<Session, Endpoint, Internal> {
     Internal { internal: Internal }
 }
 
+/// Dummy [`Iterator`] for [`NearChannelParam`].
 pub struct NearChannelsParamsIter<I>
 where
     I: Iterator<Item = NearChannelID> {
     ids: I
 }
 
+/// Errors that can occur creating a new session entry.
 #[derive(Debug)]
 pub enum NearChannelsEntryCreateError<Accept, AuthN> {
-    Accept { err: Accept },
-    AuthN { err: AuthN }
+    /// Error occurred during session negotiations.
+    Accept {
+        /// The error that occurred during session negotiations.
+        err: Accept
+    },
+    /// Error occurred during authentication negotiations.
+    AuthN {
+        /// The error that occurred during authentication negotiation.
+        err: AuthN
+    }
 }
 
+/// Errors that can occur requesting a session from an existing
+/// session entry.
 #[derive(Debug)]
 pub enum NearChannelsEntrySessionError<Conn, Req> {
     /// Error occurred creating a new session entry.
@@ -359,14 +415,33 @@ pub enum NearChannelsEntrySessionError<Conn, Req> {
     }
 }
 
+/// Errors that can occur during session negotiations.
 #[derive(Debug)]
 pub enum SessionEntryStepError<Session, AuthN, Shutdown> {
-    Session { err: Session },
-    AuthN { err: AuthN },
-    Shutdown { err: Shutdown },
-    IO { err: std::io::Error }
+    /// Error occurred during session negotiations.
+    Session {
+        /// The error that occurred during session negotiations.
+        err: Session
+    },
+    /// Error occurred during authentication negotiations.
+    AuthN {
+        /// The error that occurred during authentication negotiations.
+        err: AuthN
+    },
+    /// Error occurred during shutdown negotations.
+    Shutdown {
+        /// The error that occurred during shutdown negotations.
+        err: Shutdown
+    },
+    /// A low-level I/O error occurred.
+    IO {
+        /// The low-level I/O error that occurred.
+        err: std::io::Error
+    }
 }
 
+/// Errors that can occur during session authentication for a new
+/// entry.
 #[derive(Debug)]
 pub enum SessionEntryAuthNError<Start, Auth> {
     /// Error occurred starting session negotiations.
@@ -381,49 +456,129 @@ pub enum SessionEntryAuthNError<Start, Auth> {
     }
 }
 
+/// Errors that can occur during session negotiation for a new entry.
 #[derive(Debug)]
 pub enum NegoEntrySessionError<Nego, AuthN> {
-    Nego { err: Nego },
-    AuthN { err: AuthN }
+    /// Error occurred during session negotiation.
+    Nego {
+        /// The error that occurred during session negotiation.
+        err: Nego
+    },
+    /// Error occurred during session authentication.
+    AuthN {
+        /// The error that occurred during session authentication.
+        err: AuthN
+    }
 }
 
+/// Errors that can occur during session entry creation.
 #[derive(Debug)]
 pub enum SessionEntryCreateError<Session, Shutdown> {
-    Session { err: Session },
-    Shutdown { err: Shutdown },
-    IO { err: std::io::Error }
+    /// Error occurred during session negotiation.
+    Session {
+        /// The error that occurred during session negotiation.
+        err: Session
+    },
+    /// Error occurred during shutdown negotations.
+    Shutdown {
+        /// The error that occurred during shutdown negotations.
+        err: Shutdown
+    },
+    /// A low-level IO error occurred.
+    IO {
+        /// The low-level IO error that occurred.
+        err: std::io::Error
+    }
 }
 
+/// Errors that can occur shutting down a session entry.
 #[derive(Debug)]
 pub enum SessionEntryShutdownError<Start, Shutdown> {
-    Shutdown { err: ShutdownError<Start, Shutdown> },
-    IO { err: std::io::Error },
+    /// Error occurred during shutdown negotations.
+    Shutdown {
+        /// The error that occurred during shutdown negotations.
+        err: ShutdownError<Start, Shutdown>
+    },
+    /// A low-level IO error occurred.
+    IO {
+        /// The low-level IO error that occurred.
+        err: std::io::Error
+    },
+    /// The session was not active.
     NotActive
 }
 
+/// Errors that can occur creating a new session.
 #[derive(Debug)]
 pub enum SessionCreateError<Session, Shutdown> {
-    Session { err: Session },
-    Shutdown { err: Shutdown },
-    IO { err: std::io::Error }
+    /// Error occurred negotiating the session.
+    Session {
+        /// The error that occurred while negotiating the session.
+        err: Session
+    },
+    /// Error occurred shutting down the session.
+    Shutdown {
+        /// The error that occurred shutting down the session.
+        err: Shutdown
+    },
+    /// A low-level IO error occurred.
+    IO {
+        /// The low-level IO error that occurred.
+        err: std::io::Error
+    }
 }
 
+/// Errors that can occur creating a new session entry.
 #[derive(Debug)]
 pub enum ConnectorEntryCreateError<Start, Nego, Enc, Dec> {
-    Start { err: Start },
-    Nego { err: Nego },
-    Encoder { err: Enc },
-    Decoder { err: Dec },
-    IO { err: std::io::Error }
+    /// Error occurred starting negotiations.
+    Start {
+        /// The error that occurred starting negotiations.
+        err: Start
+    },
+    /// Error occurred during negotiations.
+    Nego {
+        /// The error that occurred during negotiations.
+        err: Nego
+    },
+    /// Error occurred encoding a message.
+    Encoder {
+        /// The error that occurred encoding a message.
+        err: Enc
+    },
+    /// Error occurred decoding a message.
+    Decoder {
+        /// The error that occurred decoding a message.
+        err: Dec
+    },
+    /// A low-level IO error occurred.
+    IO {
+        /// The low-level IO error that occurred.
+        err: std::io::Error
+    }
 }
 
+/// Errors that can occur stepping negotiations.
 #[derive(Debug)]
 pub enum ConnectorEntryStepError<Start, Connect, Step> {
-    Start { err: Start },
-    Connect { err: Connect },
-    Step { err: Step }
+    /// Error occurred starting negotiations.
+    Start {
+        /// The error that occurred starting negotiations.
+        err: Start
+    },
+    /// Error occurred forming a connection.
+    Connect {
+        /// The error that occurred forming a connection.
+        err: Connect
+    },
+    /// Error occurred stepping negotiations.
+    Step {
+        /// The error that occurred stepping negotiations.
+        err: Step
+    }
 }
 
+/// Error that can occur requesting a channel.
 #[derive(Debug)]
 pub enum ChannelEntryReqError<Channel, Entry> {
     /// Error creating the channel instance.
@@ -431,12 +586,14 @@ pub enum ChannelEntryReqError<Channel, Entry> {
         /// Error that occurred creating the channel instance.
         err: Channel
     },
-    /// Error creating the [ConnectorEntry].
+    /// Error creating the entry.
     Entry {
-        /// The error that occurred creating the [ConnectorEntry].
+        /// The error that occurred creating the entry.
         err: Entry
     },
+    /// A low-level IO error occurred.
     IO {
+        /// The low-level IO error that occurred.
         err: std::io::Error
     },
     /// The given endpoint was already requested.
@@ -445,6 +602,7 @@ pub enum ChannelEntryReqError<Channel, Entry> {
     Inbound
 }
 
+/// Errors that can occur shutting down a channel.
 #[derive(Debug)]
 pub enum ChannelEntryShutdownError<Shutdown, Endpoint> {
     /// An error occurred shutting down the channel.
@@ -470,7 +628,7 @@ pub enum ChannelEntryShutdownError<Shutdown, Endpoint> {
     Mismatch
 }
 
-/// Errors that can occur for a [ChannelEntry] when listening.
+/// Errors that can occur for a channel entry when listening.
 #[derive(Debug)]
 pub enum ChannelEntryListenError<Start, Enc, Dec> {
     /// An error occurred starting a new session.
@@ -483,34 +641,66 @@ pub enum ChannelEntryListenError<Start, Enc, Dec> {
         /// The low-level I/O error.
         err: std::io::Error
     },
+    /// Error occurred encoding a message.
     Encoder {
+        /// The error that occurred encoding a message.
         err: Enc
     },
+    /// Error occurred decoding a message.
     Decoder {
+        /// The error that occurred decoding a message.
         err: Dec
     }
 }
 
+/// Errors that can occur listening for new channels.
 #[derive(Debug)]
 pub enum ChannelEntryShutdownListenError<Start, Shutdown, Endpoint, Enc, Dec> {
+    /// Error occurred listening.
     Listen {
+        /// The error that occurred listening.
         err: ChannelEntryListenError<Start, Enc, Dec>
     },
+    /// Error occurred shutting down a session.
     Shutdown {
+        /// The error that occurred shutting down a session.
         err: ChannelEntryShutdownError<Shutdown, Endpoint>
     },
+    /// Error occurred finishing negotiations.
     Finish {
+        /// The error that occurred finishing negotiations.
         errs: Vec<(NearChannelID, std::io::Error)>
     }
 }
 
+/// Errors that can occur creating a [`NearChannels`].
 #[derive(Debug)]
 pub enum NearChannelsCreateError<InAuth, OutAuth, Inbound> {
-    OutAuth { err: OutAuth },
-    InAuth { err: InAuth },
-    Inbound { err: Inbound },
-    Collision { name: String },
-    IO { err: std::io::Error }
+    /// Error occurred creating the outbound authenticator.
+    OutAuth {
+        /// The error that occurred creating the outbound authenticator.
+        err: OutAuth
+    },
+    /// Error occurred creating the inbound authenticator.
+    InAuth {
+        /// The error that occurred creating the inbound authenticator.
+        err: InAuth
+    },
+    /// Error occurred creating the inbound listener.
+    Inbound {
+        /// The error that occurred creating the inbound listener.
+        err: Inbound
+    },
+    /// A channel name was given more than once in the configuration.
+    Collision {
+        /// The name that was specified more than once.
+        name: String
+    },
+    /// A low-level I/O error occurred.
+    IO {
+        /// The low-level I/O error.
+        err: std::io::Error
+    }
 }
 
 impl<Addr> ChannelParam<Addr> for NearChannelParam {
@@ -538,13 +728,13 @@ where
     ///
     /// # Parameters
     ///
-    /// - `registry`: The [Registry] to use to unregister shut down sessions.
+    /// - `registry`: The [`Registry`] to use to unregister shut down sessions.
     ///
-    /// - `channel`: The [NearChannel] definition to use.
+    /// - `channel`: The [`NearChannel`] definition to use.
     ///
-    /// - `authn`: The [SessionAuthN] to use for authentication.
+    /// - `authn`: The [`SessionAuthN`] to use for authentication.
     ///
-    /// - `shutdown`: The [Negotiator] to use for shutting down sessions.
+    /// - `shutdown`: The [`Negotiator`] to use for shutting down sessions.
     ///
     /// - `state`: The initial state to use for session negotiations.
     ///
@@ -681,13 +871,13 @@ where
     ///
     /// # Parameters
     ///
-    /// - `registry`: The [Registry] to use to unregister shut down sessions.
+    /// - `registry`: The [`Registry`] to use to unregister shut down sessions.
     ///
-    /// - `channel`: The [NearChannel] definition to use.
+    /// - `channel`: The [`NearChannel`] definition to use.
     ///
-    /// - `authn`: The [SessionAuthN] to use for authentication.
+    /// - `authn`: The [`SessionAuthN`] to use for authentication.
     ///
-    /// - `shutdown`: The [Negotiator] to use for shutting down sessions.
+    /// - `shutdown`: The [`Negotiator`] to use for shutting down sessions.
     ///
     /// - `state`: The initial state to use for session negotiations.
     ///
@@ -746,7 +936,7 @@ where
     ///
     /// # Parameters
     ///
-    /// - `authn`: The [SessionAuthN] to use for authentication.
+    /// - `authn`: The [`SessionAuthN`] to use for authentication.
     ///
     /// - `endpoint`: The counterparty's address.
     ///
@@ -814,13 +1004,13 @@ where
     ///
     /// - `report_endpoint`: A function used to report endpoints.
     ///
-    /// - `registry`: The [Registry] to use to unregister shut down sessions.
+    /// - `registry`: The [`Registry`] to use to unregister shut down sessions.
     ///
-    /// - `channel`: The [NearChannel] definition to use.
+    /// - `channel`: The [`NearChannel`] definition to use.
     ///
-    /// - `authn`: The [SessionAuthN] to use for authentication.
+    /// - `authn`: The [`SessionAuthN`] to use for authentication.
     ///
-    /// - `shutdown`: The [Negotiator] to use for shutting down sessions.
+    /// - `shutdown`: The [`Negotiator`] to use for shutting down sessions.
     ///
     /// # Return Values
     ///
@@ -1010,13 +1200,13 @@ where
     ///
     /// # Parameters
     ///
-    /// - `registry`: The [Registry] to use to unregister shut down sessions.
+    /// - `registry`: The [`Registry`] to use to unregister shut down sessions.
     ///
-    /// - `shutdown`: The [Negotiator] to use for shutdown.
+    /// - `shutdown`: The [`Negotiator`] to use for shutdown.
     ///
     /// - `param`: The parameter to use to begin the shutdown.
     ///
-    /// - `stream`: The [Session] to shut down.
+    /// - `stream`: The [`Session`] to shut down.
     ///
     /// # Return Value
     ///
@@ -1205,15 +1395,15 @@ where
     ///
     /// # Parameters
     ///
-    /// - `registry`: The [Registry] to use to unregister shut down sessions.
+    /// - `registry`: The [`Registry`] to use to unregister shut down sessions.
     ///
-    /// - `channel`: The [NearChannel] definition to use.
+    /// - `channel`: The [`NearChannel`] definition to use.
     ///
-    /// - `authn`: The [SessionAuthN] to use for authentication.
+    /// - `authn`: The [`SessionAuthN`] to use for authentication.
     ///
-    /// - `retry`: The [Retry] configuration to use if negotiations fail.
+    /// - `retry`: The [`Retry`] configuration to use if negotiations fail.
     ///
-    /// - `token`: The [Token] associated with this `ConnectorEntry`.
+    /// - `token`: The [`Token`] associated with this `ConnectorEntry`.
     ///
     /// # Return Values
     ///
@@ -1352,13 +1542,13 @@ where
     ///
     /// - `report_endpoints`: A function used to report endpoints.
     ///
-    /// - `registry`: The [Registry] to use to unregister shut down sessions.
+    /// - `registry`: The [`Registry`] to use to unregister shut down sessions.
     ///
-    /// - `authn`: The [SessionAuthN] to use for authentication.
+    /// - `authn`: The [`SessionAuthN`] to use for authentication.
     ///
-    /// - `retry`: The [Retry] configuration to use if negotiations fail.
+    /// - `retry`: The [`Retry`] configuration to use if negotiations fail.
     ///
-    /// - `token`: The [Token] associated with this `ConnectorEntry`.
+    /// - `token`: The [`Token`] associated with this `ConnectorEntry`.
     ///
     /// # Return Values
     ///
@@ -1475,14 +1665,14 @@ where
     /// possible.  It will return a `bool` indicating whether the
     /// shutdown was completed.
     ///
-    /// This will also cause [is_live](ConnectorEntry::is_live) to
+    /// This will also cause [`is_live`](ConnectorEntry::is_live) to
     /// return `false` once the session is shut down.
     ///
     /// # Parameters
     ///
-    /// - `registry`: The [Registry] to use to unregister shut down sessions.
+    /// - `registry`: The [`Registry`] to use to unregister shut down sessions.
     ///
-    /// - `stream`: The [Session] to shut down.
+    /// - `stream`: The [`Session`] to shut down.
     ///
     /// # Return Value
     ///
@@ -1975,16 +2165,17 @@ where
     ///
     /// - `out_config`: Base configuration for outbound channels.
     ///
-    /// - `out_authn`: [SessionAuthN] to use for authenticating outbound
+    /// - `out_authn`: [`SessionAuthN`] to use for authenticating outbound
     ///   sessions.
     ///
-    /// - `acceptor`: [NearChannel] to use for accepting connections.
+    /// - `acceptor`: [`NearChannel`] to use for accepting connections.
     ///
-    /// - `in_authn`: [SessionAuthN] to use for authenticating inbound sessions.
+    /// - `in_authn`: [`SessionAuthN`] to use for authenticating inbound
+    ///   sessions.
     ///
-    /// - `retry`: [Retry] configuration to use.
+    /// - `retry`: [`Retry`] configuration to use.
     ///
-    /// - `token`: [Token] associated with `acceptor` for listening for new
+    /// - `token`: [`Token`] associated with `acceptor` for listening for new
     ///   sessions.
     pub(crate) fn new(
         out_config: Types::OutConfig,
@@ -2019,16 +2210,17 @@ where
     ///
     /// - `out_config`: Base configuration for outbound channels.
     ///
-    /// - `out_authn`: [SessionAuthN] to use for authenticating outbound
+    /// - `out_authn`: [`SessionAuthN`] to use for authenticating outbound
     ///   sessions.
     ///
-    /// - `acceptor`: [NearChannel] to use for accepting connections.
+    /// - `acceptor`: [`NearChannel`] to use for accepting connections.
     ///
-    /// - `in_authn`: [SessionAuthN] to use for authenticating inbound sessions.
+    /// - `in_authn`: [`SessionAuthN`] to use for authenticating inbound
+    ///   sessions.
     ///
-    /// - `retry`: [Retry] configuration to use.
+    /// - `retry`: [`Retry`] configuration to use.
     ///
-    /// - `token`: [Token] associated with `acceptor` for listening for new
+    /// - `token`: [`Token`] associated with `acceptor` for listening for new
     ///   sessions.
     ///
     /// - `nins`: Expected maximum number of inbound sessions; this will not
@@ -2097,12 +2289,12 @@ where
     /// the given endpoint.  If negotiations can be concluded
     /// immediately, then the authenticated session will be returned.
     /// Otherwise, the request will remain active and will eventually
-    /// be returned by [listen](DuplexChannelMode::listen).  Subsequent calls
+    /// be returned by [`listen`](DuplexChannelMode::listen).  Subsequent calls
     /// to this function with the same `endpoint` will return an
     /// error.
     ///
     /// If a session is obtained from a call to this function, it must
-    /// be shut down with [shutdown_conn](FlowsEntry::shutdown_conn)
+    /// be shut down with [`shutdown_conn`](FlowsEntry::shutdown_conn)
     /// to properly handle shutdown negotiations and cleanup.
     ///
     /// # Type Parameters
@@ -2113,7 +2305,7 @@ where
     ///
     /// - `ctx`: Context from which to obtain name resolution caches.
     ///
-    /// - `gentok`: Generator for [Token]s.
+    /// - `gentok`: Generator for [`Token`]s.
     ///
     /// - `endpoint`: Counterparty's address.
     ///
@@ -2126,7 +2318,7 @@ where
     ///
     /// - `RetryResult::Success(None))`: Session negotiations are still pending
     ///   and the session will eventually be reported by
-    ///   [listen](DuplexChannelMode::listen).
+    ///   [`listen`](DuplexChannelMode::listen).
     pub(crate) fn req_stream<Ctx>(
         &mut self,
         ctx: &mut Ctx,
@@ -2222,7 +2414,7 @@ where
     /// Listen for incoming traffic and new sessions for this channel.
     ///
     /// This will fully exhaust all incoming traffic corresponding to
-    /// any [Token] in `tokens`.  All pending negotiations will be
+    /// any [`Token`] in `tokens`.  All pending negotiations will be
     /// updated, and any new sessions will be reported.  If any new
     /// connections are found, then negotiations will begin for them.
     ///
@@ -2243,7 +2435,7 @@ where
     ///
     /// - `report_endpoint`: A function used to report endpoints.
     ///
-    /// - `live`: All [Token]s that have pending read traffic.
+    /// - `live`: All [`Token`]s that have pending read traffic.
     ///
     /// - `shutdown_only`: Whether to allow new incoming sessions.
     fn listen<Ctx, E, S>(
@@ -2522,14 +2714,14 @@ where
     ///
     /// # Parameters
     ///
-    /// - `registry`: The [Registry] to use to unregister shut down sessions.
+    /// - `registry`: The [`Registry`] to use to unregister shut down sessions.
     ///
-    /// - `stream`: The [Session] to shut down.
+    /// - `stream`: The [`Session`] to shut down.
     ///
     /// # Return Value
     ///
     /// If the stream was shut down, `Some(token)` where `token` is
-    /// the [Token] for the stream.
+    /// the [`Token`] for the stream.
     fn shutdown_conn(
         &mut self,
         registry: &Registry,
@@ -2630,14 +2822,14 @@ where
     ///
     /// # Parameters
     ///
-    /// - `registry`: The [Registry] to use to unregister shut down sessions.
+    /// - `registry`: The [`Registry`] to use to unregister shut down sessions.
     ///
-    /// - `stream`: The [Session] to shut down.
+    /// - `stream`: The [`Session`] to shut down.
     ///
     /// # Return Value
     ///
     /// If the stream was shut down, `Some(token)` where `token` is
-    /// the [Token] for the stream.
+    /// the [`Token`] for the stream.
     fn shutdown_accept(
         &mut self,
         registry: &Registry,
@@ -2882,7 +3074,7 @@ where
 {
     /// Create a `OutboundChannelMode` for outbound connections only.
     ///
-    /// Calls to [listen](OutboundChannelMode::listen) on this
+    /// Calls to [`listen`](OutboundChannelMode::listen) on this
     /// `OutboundChannelMode` will only complete pending session
     /// negotiations; it will not generate incoming sessions.
     ///
@@ -2890,9 +3082,9 @@ where
     ///
     /// - `config`: Base configuration for outbound channels.
     ///
-    /// - `authn`: [SessionAuthN] to use for authenticating sessions.
+    /// - `authn`: [`SessionAuthN`] to use for authenticating sessions.
     ///
-    /// - `retry`: [Retry] configuration for retrying connections.
+    /// - `retry`: [`Retry`] configuration for retrying connections.
     pub(crate) fn new(
         config: Types::OutConfig,
         authn: Types::OutAuthN
@@ -2911,7 +3103,7 @@ where
     /// Create a `OutboundChannelMode` for outbound connections only with a
     /// size hint.
     ///
-    /// Calls to [listen](OutboundChannelMode::listen) on this
+    /// Calls to [`listen`](OutboundChannelMode::listen) on this
     /// `OutboundChannelMode` will only complete pending session
     /// negotiations; it will not generate incoming sessions.
     ///
@@ -2919,9 +3111,9 @@ where
     ///
     /// - `config`: Base configuration for outbound channels.
     ///
-    /// - `authn`: [SessionAuthN] to use for authenticating sessions.
+    /// - `authn`: [`SessionAuthN`] to use for authenticating sessions.
     ///
-    /// - `retry`: [Retry] configuration for retrying connections.
+    /// - `retry`: [`Retry`] configuration for retrying connections.
     ///
     /// - `size`: Expected maximum number of sessions; this will not cause an
     ///   errer if it is too low.
@@ -2970,12 +3162,12 @@ where
     /// the given endpoint.  If negotiations can be concluded
     /// immediately, then the authenticated session will be returned.
     /// Otherwise, the request will remain active and will eventually
-    /// be returned by [listen](OutboundChannelMode::listen).  Subsequent calls
-    /// to this function with the same `endpoint` will return an
+    /// be returned by [`listen`](OutboundChannelMode::listen).  Subsequent
+    /// calls to this function with the same `endpoint` will return an
     /// error.
     ///
     /// If a session is obtained from a call to this function, it must
-    /// be shut down with [shutdown_conn](FlowsEntry::shutdown_conn)
+    /// be shut down with [`shutdown_conn`](FlowsEntry::shutdown_conn)
     /// to properly handle shutdown negotiations and cleanup.
     ///
     /// # Type Parameters
@@ -2997,7 +3189,7 @@ where
     ///
     /// - `RetryResult::Success(None))`: Session negotiations are still pending
     ///   and the session will eventually be reported by
-    ///   [listen](OutboundChannelMode::listen).
+    ///   [`listen`](OutboundChannelMode::listen).
     pub(crate) fn req_stream<Ctx>(
         &mut self,
         ctx: &mut Ctx,
@@ -3097,7 +3289,7 @@ where
     /// Listen for incoming traffic and new sessions for this channel.
     ///
     /// This will fully exhaust all incoming traffic corresponding to
-    /// any [Token] in `tokens`.  All pending negotiations will be
+    /// any [`Token`] in `tokens`.  All pending negotiations will be
     /// updated, and any new sessions will be reported.  If any new
     /// connections are found, then negotiations will begin for them.
     ///
@@ -3113,9 +3305,9 @@ where
     ///
     /// - `report_endpoint`: A function used to report endpoints.
     ///
-    /// - `registry`: [Registry] to use to register nonblocking I/O.
+    /// - `registry`: [`Registry`] to use to register nonblocking I/O.
     ///
-    /// - `live`: All [Token]s that have pending read traffic.
+    /// - `live`: All [`Token`]s that have pending read traffic.
     fn listen<E, S>(
         &mut self,
         mut report_session: S,
@@ -3251,14 +3443,14 @@ where
     ///
     /// # Parameters
     ///
-    /// - `registry`: The [Registry] to use to unregister shut down sessions.
+    /// - `registry`: The [`Registry`] to use to unregister shut down sessions.
     ///
-    /// - `stream`: The [Session] to shut down.
+    /// - `stream`: The [`Session`] to shut down.
     ///
     /// # Return Value
     ///
     /// If the stream was shut down, `Some(token)` where `token` is
-    /// the [Token] for the stream.
+    /// the [`Token`] for the stream.
     fn shutdown_conn(
         &mut self,
         registry: &Registry,
@@ -3443,19 +3635,19 @@ where
 {
     /// Create a `ChannelEntry` for inbound connections only.
     ///
-    /// Calls to [req_stream](ChannelEntry::req_stream) on this
-    /// `ChannelEntry` will fail, and [listen](ChannelEntry::listen)
+    /// Calls to [`req_stream`](ChannelEntry::req_stream) on this
+    /// `ChannelEntry` will fail, and [`listen`](ChannelEntry::listen)
     /// will only produce incoming sessions.
     ///
     /// # Parameters
     ///
-    /// - `acceptor`: [NearChannel] to use for accepting connections.
+    /// - `acceptor`: [`NearChannel`] to use for accepting connections.
     ///
-    /// - `authn`: [SessionAuthN] to use for authenticating sessions.
+    /// - `authn`: [`SessionAuthN`] to use for authenticating sessions.
     ///
-    /// - `retry`: [Retry] configuration to use.
+    /// - `retry`: [`Retry`] configuration to use.
     ///
-    /// - `token`: [Token] associated with `acceptor` for listening for new
+    /// - `token`: [`Token`] associated with `acceptor` for listening for new
     ///   sessions.
     pub(crate) fn new(
         acceptor: Types::InChannel,
@@ -3480,19 +3672,19 @@ where
     /// Create a `ChannelEntry` for inbound connections only, with a
     /// size hint.
     ///
-    /// Calls to [req_stream](ChannelEntry::req_stream) on this
-    /// `ChannelEntry` will fail, and [listen](ChannelEntry::listen)
+    /// Calls to [`req_stream`](ChannelEntry::req_stream) on this
+    /// `ChannelEntry` will fail, and [`listen`](ChannelEntry::listen)
     /// will only produce incoming sessions.
     ///
     /// # Parameters
     ///
-    /// - `acceptor`: [NearChannel] to use for accepting connections.
+    /// - `acceptor`: [`NearChannel`] to use for accepting connections.
     ///
-    /// - `authn`: [SessionAuthN] to use for authenticating sessions.
+    /// - `authn`: [`SessionAuthN`] to use for authenticating sessions.
     ///
-    /// - `retry`: [Retry] configuration to use.
+    /// - `retry`: [`Retry`] configuration to use.
     ///
-    /// - `token`: [Token] associated with `acceptor` for listening for new
+    /// - `token`: [`Token`] associated with `acceptor` for listening for new
     ///   sessions.
     ///
     /// - `size`: Expected maximum number of sessions; this will not cause an
@@ -3544,7 +3736,7 @@ where
     /// Listen for incoming traffic and new sessions for this channel.
     ///
     /// This will fully exhaust all incoming traffic corresponding to
-    /// any [Token] in `tokens`.  All pending negotiations will be
+    /// any [`Token`] in `tokens`.  All pending negotiations will be
     /// updated, and any new sessions will be reported.  If any new
     /// connections are found, then negotiations will begin for them.
     ///
@@ -3565,7 +3757,7 @@ where
     ///
     /// - `report_endpoint`: A function used to report endpoints.
     ///
-    /// - `live`: All [Token]s that have pending read traffic.
+    /// - `live`: All [`Token`]s that have pending read traffic.
     ///
     /// - `shutdown_only`: Whether to allow new incoming sessions.
     fn listen<Ctx, E, S>(
@@ -3746,14 +3938,14 @@ where
     ///
     /// # Parameters
     ///
-    /// - `registry`: The [Registry] to use to unregister shut down sessions.
+    /// - `registry`: The [`Registry`] to use to unregister shut down sessions.
     ///
-    /// - `stream`: The [Session] to shut down.
+    /// - `stream`: The [`Session`] to shut down.
     ///
     /// # Return Value
     ///
     /// If the stream was shut down, `Some(token)` where `token` is
-    /// the [Token] for the stream.
+    /// the [`Token`] for the stream.
     fn shutdown_accept(
         &mut self,
         registry: &Registry,
@@ -3899,7 +4091,7 @@ where
 {
     /// Create a `ChannelEntry` for outbound connections only.
     ///
-    /// Calls to [listen](ChannelEntry::listen) on this `ChannelEntry`
+    /// Calls to [`listen`](ChannelEntry::listen) on this `ChannelEntry`
     /// will only complete pending session negotiations; it will not
     /// generate incoming sessions.
     ///
@@ -3907,9 +4099,9 @@ where
     ///
     /// - `config`: Base configuration for outbound channels.
     ///
-    /// - `authn`: [SessionAuthN] to use for authenticating sessions.
+    /// - `authn`: [`SessionAuthN`] to use for authenticating sessions.
     ///
-    /// - `retry`: [Retry] configuration for retrying connections.
+    /// - `retry`: [`Retry`] configuration for retrying connections.
     pub(crate) fn outbound(
         config: Types::OutConfig,
         authn: Types::OutAuthN,
@@ -3931,7 +4123,7 @@ where
     /// Create a `ChannelEntry` for outbound connections only with a
     /// size hint.
     ///
-    /// Calls to [listen](ChannelEntry::listen) on this `ChannelEntry`
+    /// Calls to [`listen`](ChannelEntry::listen) on this `ChannelEntry`
     /// will only complete pending session negotiations; it will not
     /// generate incoming sessions.
     ///
@@ -3939,9 +4131,9 @@ where
     ///
     /// - `config`: Base configuration for outbound channels.
     ///
-    /// - `authn`: [SessionAuthN] to use for authenticating sessions.
+    /// - `authn`: [`SessionAuthN`] to use for authenticating sessions.
     ///
-    /// - `retry`: [Retry] configuration for retrying connections.
+    /// - `retry`: [`Retry`] configuration for retrying connections.
     ///
     /// - `size`: Expected maximum number of sessions; this will not cause an
     ///   error if it is too low.
@@ -3966,19 +4158,19 @@ where
 
     /// Create a `ChannelEntry` for inbound connections only.
     ///
-    /// Calls to [req_stream](ChannelEntry::req_stream) on this
-    /// `ChannelEntry` will fail, and [listen](ChannelEntry::listen)
+    /// Calls to [`req_stream`](ChannelEntry::req_stream) on this
+    /// `ChannelEntry` will fail, and [`listen`](ChannelEntry::listen)
     /// will only produce incoming sessions.
     ///
     /// # Parameters
     ///
-    /// - `acceptor`: [NearChannel] to use for accepting connections.
+    /// - `acceptor`: [`NearChannel`] to use for accepting connections.
     ///
-    /// - `authn`: [SessionAuthN] to use for authenticating sessions.
+    /// - `authn`: [`SessionAuthN`] to use for authenticating sessions.
     ///
-    /// - `retry`: [Retry] configuration to use.
+    /// - `retry`: [`Retry`] configuration to use.
     ///
-    /// - `token`: [Token] associated with `acceptor` for listening for new
+    /// - `token`: [`Token`] associated with `acceptor` for listening for new
     ///   sessions.
     pub(crate) fn inbound(
         acceptor: Types::InChannel,
@@ -4002,19 +4194,19 @@ where
     /// Create a `ChannelEntry` for inbound connections only, with a
     /// size hint.
     ///
-    /// Calls to [req_stream](ChannelEntry::req_stream) on this
-    /// `ChannelEntry` will fail, and [listen](ChannelEntry::listen)
+    /// Calls to [`req_stream`](ChannelEntry::req_stream) on this
+    /// `ChannelEntry` will fail, and [`listen`](ChannelEntry::listen)
     /// will only produce incoming sessions.
     ///
     /// # Parameters
     ///
-    /// - `acceptor`: [NearChannel] to use for accepting connections.
+    /// - `acceptor`: [`NearChannel`] to use for accepting connections.
     ///
-    /// - `authn`: [SessionAuthN] to use for authenticating sessions.
+    /// - `authn`: [`SessionAuthN`] to use for authenticating sessions.
     ///
-    /// - `retry`: [Retry] configuration to use.
+    /// - `retry`: [`Retry`] configuration to use.
     ///
-    /// - `token`: [Token] associated with `acceptor` for listening for new
+    /// - `token`: [`Token`] associated with `acceptor` for listening for new
     ///   sessions.
     ///
     /// - `size`: Expected maximum number of sessions; this will not cause an
@@ -4047,16 +4239,17 @@ where
     ///
     /// - `out_config`: Base configuration for outbound channels.
     ///
-    /// - `out_authn`: [SessionAuthN] to use for authenticating outbound
+    /// - `out_authn`: [`SessionAuthN`] to use for authenticating outbound
     ///   sessions.
     ///
-    /// - `acceptor`: [NearChannel] to use for accepting connections.
+    /// - `acceptor`: [`NearChannel`] to use for accepting connections.
     ///
-    /// - `in_authn`: [SessionAuthN] to use for authenticating inbound sessions.
+    /// - `in_authn`: [`SessionAuthN`] to use for authenticating inbound
+    ///   sessions.
     ///
-    /// - `retry`: [Retry] configuration to use.
+    /// - `retry`: [`Retry`] configuration to use.
     ///
-    /// - `token`: [Token] associated with `acceptor` for listening for new
+    /// - `token`: [`Token`] associated with `acceptor` for listening for new
     ///   sessions.
     pub(crate) fn duplex(
         out_config: Types::OutConfig,
@@ -4088,16 +4281,17 @@ where
     ///
     /// - `out_config`: Base configuration for outbound channels.
     ///
-    /// - `out_authn`: [SessionAuthN] to use for authenticating outbound
+    /// - `out_authn`: [`SessionAuthN`] to use for authenticating outbound
     ///   sessions.
     ///
-    /// - `acceptor`: [NearChannel] to use for accepting connections.
+    /// - `acceptor`: [`NearChannel`] to use for accepting connections.
     ///
-    /// - `in_authn`: [SessionAuthN] to use for authenticating inbound sessions.
+    /// - `in_authn`: [`SessionAuthN`] to use for authenticating inbound
+    ///   sessions.
     ///
-    /// - `retry`: [Retry] configuration to use.
+    /// - `retry`: [`Retry`] configuration to use.
     ///
-    /// - `token`: [Token] associated with `acceptor` for listening for new
+    /// - `token`: [`Token`] associated with `acceptor` for listening for new
     ///   sessions.
     ///
     /// - `nins`: Expected maximum number of inbound sessions; this will not
@@ -4157,12 +4351,12 @@ where
     /// the given endpoint.  If negotiations can be concluded
     /// immediately, then the authenticated session will be returned.
     /// Otherwise, the request will remain active and will eventually
-    /// be returned by [listen](ChannelEntry::listen).  Subsequent calls
+    /// be returned by [`listen`](ChannelEntry::listen).  Subsequent calls
     /// to this function with the same `endpoint` will return an
     /// error.
     ///
     /// If a session is obtained from a call to this function, it must
-    /// be shut down with [shutdown_conn](FlowsEntry::shutdown_conn)
+    /// be shut down with [`shutdown_conn`](FlowsEntry::shutdown_conn)
     /// to properly handle shutdown negotiations and cleanup.
     ///
     /// # Type Parameters
@@ -4184,7 +4378,7 @@ where
     ///
     /// - `RetryResult::Success(None))`: Session negotiations are still pending
     ///   and the session will eventually be reported by
-    ///   [listen](ChannelEntry::listen).
+    ///   [`listen`](ChannelEntry::listen).
     pub(crate) fn req_stream<Ctx>(
         &mut self,
         ctx: &mut Ctx,
@@ -4244,7 +4438,7 @@ where
     /// Listen for incoming traffic and new sessions for this channel.
     ///
     /// This will fully exhaust all incoming traffic corresponding to
-    /// any [Token] in `tokens`.  All pending negotiations will be
+    /// any [`Token`] in `tokens`.  All pending negotiations will be
     /// updated, and any new sessions will be reported.  If any new
     /// connections are found, then negotiations will begin for them.
     ///
@@ -4265,13 +4459,13 @@ where
     ///
     /// - `report_endpoint`: A function used to report endpoints.
     ///
-    /// - `live`: All [Token]s that have pending read traffic.
+    /// - `live`: All [`Token`]s that have pending read traffic.
     ///
     /// - `shutdown_only`: Whether to allow new incoming sessions.
     ///
     /// # Return Value
     ///
-    /// A pair of `Vec`s, the first containing [Token]s that were
+    /// A pair of `Vec`s, the first containing [`Token`]s that were
     /// registered, and the second containing `Token`s that were
     /// deregistered.
     fn listen<Ctx, E, S>(
@@ -4520,14 +4714,14 @@ where
     ///
     /// # Parameters
     ///
-    /// - `registry`: The [Registry] to use to unregister shut down sessions.
+    /// - `registry`: The [`Registry`] to use to unregister shut down sessions.
     ///
-    /// - `stream`: The [Session] to shut down.
+    /// - `stream`: The [`Session`] to shut down.
     ///
     /// # Return Value
     ///
     /// If the stream was shut down, `Some(token)` where `token` is
-    /// the [Token] for the stream.
+    /// the [`Token`] for the stream.
     fn shutdown_stream(
         &mut self,
         registry: &Registry,
@@ -4570,7 +4764,7 @@ impl<Types> NearChannels<Types>
 where
     Types: NearDuplexNegoTypes
 {
-    /// Get the [NearChannelID] for a given channel name.
+    /// Get the [`NearChannelID`] for a given channel name.
     ///
     /// # Parameters
     ///
@@ -4589,11 +4783,11 @@ where
         self.ids.iter()
     }
 
-    /// Get the name associated with a [FarChannelID].
+    /// Get the name associated with a [`NearChannelID`].
     ///
     /// # Parameters
     ///
-    /// - `id`: [NearChannelID] for which to get the channel name.
+    /// - `id`: [`NearChannelID`] for which to get the channel name.
     #[inline]
     pub fn name(
         &self,

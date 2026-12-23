@@ -18,7 +18,7 @@
 
 //! Periodically-refreshing name resolution.
 //!
-//! This module provides [Resolver], which implements configurable
+//! This module provides [`Resolver`], which implements configurable
 //! name-resolution with periodic refreshes and a backoff-delay
 //! mechanism for failed resolution.
 use std::convert::TryFrom;
@@ -70,7 +70,7 @@ pub enum Resolution<Addr> {
     }
 }
 
-/// A simple wrapper around names being resolved that implements [Display].
+/// A simple wrapper around names being resolved that implements [`Display`].
 #[derive(Copy, Clone)]
 pub struct DisplayNSNames<'a, Addr, Origin> {
     /// The names being resolved.
@@ -97,7 +97,7 @@ pub struct Resolver<Addr: Clone + Display + Eq + From<SocketAddr> + Hash> {
 }
 
 /// Resolver capable of handling a mix of static and dynamic
-/// [Resolution]s.
+/// [`Resolution`]s.
 pub enum MixedResolver<Addr, Origin>
 where
     Addr: Clone + Display + Eq + From<SocketAddr> + Hash,
@@ -121,13 +121,13 @@ where
     }
 }
 
-/// Iterator for [MixedResolver].
+/// Iterator for [`MixedResolver`].
 pub struct MixedResolverIter<Addr, Origin: From<IPEndpoint>> {
     resolved: Option<IntoIter<(Addr, IPEndpoint, Instant)>>,
     fixed: Option<IntoIter<(Addr, Origin)>>
 }
 
-/// Errors that can occur creating a [MixedResolver]
+/// Errors that can occur creating a [`MixedResolver`]
 #[derive(Clone, Debug)]
 pub enum MixedResolverCreateError<Convert> {
     /// Error occurred creating the cache.

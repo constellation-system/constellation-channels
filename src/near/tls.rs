@@ -16,13 +16,13 @@
 // License along with this program.  If not, see
 // <https://www.gnu.org/licenses/>.
 
-//! Near-link channels over Transport-Layer Security (TLS) sessions.
+//! Near channels over Transport-Layer Security (TLS) sessions.
 //!
-//! This module provides a [NearChannel] and [NearConnector]
-//! implementation over TLS sessions.  [TLSNearAcceptor]s can be used to
-//! listen on another [NearChannel], and then negotiate a TLS session
-//! from the server side.  [TLSNearConnector]s can be used to acquire
-//! connections using another [NearConnector], then negotiate a TLS
+//! This module provides a [`NearChannel`] and [`NearConnector`]
+//! implementation over TLS sessions.  [`TLSNearAcceptor`]s can be used to
+//! listen on another [`NearChannel`], and then negotiate a TLS session
+//! from the server side.  [`TLSNearConnector`]s can be used to acquire
+//! connections using another [`NearConnector`], then negotiate a TLS
 //! session from the client side.
 //!
 //! Communications over the resulting
@@ -75,7 +75,10 @@ use crate::resolve::cache::NSNameCachesCtx;
 use crate::tls::SSLStream;
 use crate::tls::TLSShutdownNegotiator;
 
-/// Wrapper for TLS sessions.
+/// A fully-negotiated TLS session.
+///
+/// This represents a negotiated TLS session, and provides a [`Read`]
+/// and [`Write`] instance (among other traits).
 pub struct TLSConn<S: Source + Read + Write, Endpoint: Display> {
     /// The underlying SSL stream.
     ssl: SslStream<S>,
@@ -105,41 +108,42 @@ pub enum TLSSessionCreateError<Session, Channel> {
     Channel { error: Channel }
 }
 
-/// Server side of a Transport-Layer Security (TLS) near-link channel.
+/// Server side of a Transport-Layer Security (TLS) near channel.
 ///
-/// This is a [NearChannel] instance that obtains connections from a
-/// lower-level `NearChannel` instance, and then negotiates TLS
+/// This is a [`NearChannel`] instance that obtains connections from a
+/// lower-level [`NearChannel`] instance, and then negotiates TLS
 /// sessions from the server side.  Communications over the resulting
 /// channel will then be protected.  If client authentication is
 /// enabled, the connection will also be authenticated.
 ///
-/// Typically, a [TCPNearAcceptor](crate::near::tcp::TCPNearAcceptor) will be
+/// Typically, a [`TCPNearAcceptor`](crate::near::tcp::TCPNearAcceptor) will be
 /// used as the underlying channel; however, this is not required.  It
 /// is possible, for example, to use a
-/// [UnixNearAcceptor](crate::near::unix::UnixNearAcceptor) (though this is
+/// [`UnixNearAcceptor`](crate::near::unix::UnixNearAcceptor) (though this is
 /// typically only useful forz testing purposes).  It is even possible
 /// to use another `TLSNearAcceptor` to set up double-layer TLS.
 ///
 /// # Usage
 ///
 /// The primary usage of `TLSNearAcceptor` takes place through its
-/// [NearChannel] instance.
+/// [`NearChannel`] instance.
 ///
 /// ## Configuration and Creation
 ///
-/// A `TLSNearAcceptor` is created using the [new](NearChannelCreate::new)
-/// function from its [NearChannel] instance.  This function takes a
-/// [TLSChannelConfig] as its principal argument, which supplies all
-/// configuration unformation.  This `TLSChannelConfig`'s first type
-/// parameter (the TLS configuration object) must have a
-/// [TLSLoadServer] instance.  The type alias
-/// [TLSNearAcceptorConfig](crate::config::TLSNearAcceptorConfig)
-/// provides the correct type parameter for most near-link use cases.
+/// A `TLSNearAcceptor` is created using the
+/// [`create`](NearChannelCreate::create) function from its
+/// [`NearChannel`] instance.  This function takes a [`TLSChannelConfig`]
+/// as its principal argument, which supplies all configuration
+/// unformation.  This [`TLSChannelConfig`]'s first type parameter (the
+/// TLS configuration object) must have a [`TLSLoadServer`] instance.
+/// The type alias
+/// [`TLSNearAcceptorConfig`](crate::config::TLSNearAcceptorConfig)
+/// provides the correct type parameter for most near channel use cases.
 ///
 /// ### Example
 ///
 /// The following example shows how to create a `TLSNearAcceptor`.  A
-/// [TCPNearAcceptor](crate::near::tcp::TCPNearAcceptor) is used as the
+/// [`TCPNearAcceptor`](crate::near::tcp::TCPNearAcceptor) is used as the
 /// underlying channel.
 ///
 /// ```
@@ -163,23 +167,24 @@ pub enum TLSSessionCreateError<Session, Channel> {
 ///
 /// ## Accepting Connections
 ///
-/// Once a `TLSNearAcceptor` has been created, connections can be accepted
-/// using the [take_connection](NearChannel::take_connection)
-/// function.
+/// Once a `TLSNearAcceptor` has been created, connections can be
+/// accepted using the [`start`](NearChannel::start) function, followed
+/// by the use of the [`Negotiator`] trait API to conduct TLS
+/// negotiations.
 pub struct TLSNearAcceptor<A: NearChannel + Source, TLS: TLSLoadServer> {
     tls: PhantomData<TLS>,
     /// The configuration for establishing TLS sessions.
     acceptor: SslAcceptor,
     shutdown_retry: Retry,
     shutdown_timeout: Duration,
-    /// The underlying [NearChannel] instance for obtaining
+    /// The underlying [`NearChannel`] instance for obtaining
     /// connections.
     inner: A
 }
 
-/// Client side of a Transport-Layer Security (TLS) near-link channel.
+/// Client side of a Transport-Layer Security (TLS) near channel.
 ///
-/// This is a [NearChannel] and [NearConnector] instance that attempts
+/// This is a [`NearChannel`] and [`NearConnector`] instance that attempts
 /// to establish a connection on an underlying `NearConnector`-based
 /// channel, then attempts to negotiate a TLS session from the client
 /// side.  Communications over the resulting channel will then be
@@ -187,33 +192,34 @@ pub struct TLSNearAcceptor<A: NearChannel + Source, TLS: TLSLoadServer> {
 /// authentication will be established with the server using the
 /// client certificate.
 ///
-/// Typically, a [TCPNearConnector](crate::near::tcp::TCPNearConnector) will
+/// Typically, a [`TCPNearConnector`](crate::near::tcp::TCPNearConnector) will
 /// be used as the underlying channel; however, this is not required.
 /// It is possible, for example, to use a
-/// [UnixNearConnector](crate::near::unix::UnixNearConnector) (though this is
+/// [`UnixNearConnector`](crate::near::unix::UnixNearConnector) (though this is
 /// typically only useful for testing purposes).  It is even possible
 /// to use another `TLSNearConnector` to set up double-layer TLS.
 ///
 /// # Usage
 ///
 /// The primary use of a `TLSNearConnector` takes place through its
-/// [NearChannel] and [NearConnector] instances.
+/// [`NearChannel`] and [`NearConnector`] instances.
 ///
 /// ## Configuration and Creation
 ///
-/// A `TLSNearConnector` is created using the [new](NearChannelCreate::new)
-/// function from its [NearChannel] instance.  This function takes a
-/// [TLSChannelConfig] as its principal argument, which supplies all
+/// A `TLSNearConnector` is created using the
+/// [`create_with_endpoint`](NearChannelCreateWithEndpoint::create_with_endpoint)
+/// function from its [`NearChannel`] instance.  This function takes a
+/// [`TLSChannelConfig`] as its principal argument, which supplies all
 /// configuration unformation.  This `TLSChannelConfig`'s first type
 /// parameter (the TLS configuration object) must have a
-/// [TLSLoadClient] instance.  The type alias
-/// [TLSNearConnectorConfig](crate::config::TLSNearConnectorConfig)
-/// provides the correct type parameter for most near-link use cases.
+/// [`TLSLoadClient`] instance.  The type alias
+/// [`TLSNearConnectorConfig`](crate::config::TLSNearConnectorConfig)
+/// provides the correct type parameter for most near channel use cases.
 ///
 /// ### Example
 ///
 /// The following example shows how to create a `TLSNearConnector`, using
-/// a [TCPNearConnector](crate::near::tcp::TCPNearConnector) as the underlying
+/// a [`TCPNearConnector`](crate::near::tcp::TCPNearConnector) as the underlying
 /// channel.
 ///
 /// ```
@@ -241,17 +247,9 @@ pub struct TLSNearAcceptor<A: NearChannel + Source, TLS: TLSLoadServer> {
 ///
 /// Once a `TLSNearConnector` has been created, connections can be
 /// established using the
-/// [take_connection](NearChannel::take_connection) or
-/// [connection](NearConnector::connection) functions.  These will
-/// block until a connection has been successfully established.  Note
-/// that depending on the circumstances, this may involve many retries
-/// and/or name resolutions.
-///
-/// The TLS session negotiation will occur transparently, and the
-/// `TLSNearConnector` will also automatically retry if it fails.  Errors
-/// occurring during connection will be logged, but will not cause
-/// [take_connection](NearChannel::take_connection) or
-/// [connection](NearConnector::connection) to fail.
+/// [`start`](NearChannel::start) function followed
+/// by the use of the [`Negotiator`] trait API to conduct TLS
+/// negotiations.
 pub struct TLSNearConnector<Conn, TLS> {
     tls: PhantomData<TLS>,
     /// The configuration for establishing TLS sessions.
@@ -259,33 +257,50 @@ pub struct TLSNearConnector<Conn, TLS> {
     domain: String,
     shutdown_retry: Retry,
     shutdown_timeout: Duration,
-    /// The underlying [NearChannel] instance for obtaining
+    /// The underlying [`NearChannel`] instance for obtaining
     /// connections.
     inner: Conn
 }
 
+/// Types of errors that can occur during TLS negotiations.
 #[derive(Debug)]
 pub enum TLSNegotiateError<Inner, Endpoint, Conn> {
+    /// An error occurred on the lower-level channel.
     Inner {
+        /// The error that occurred on the lower-level channel.
         err: Inner
     },
+    /// An error occurred during TLS negotiations.
     TLS {
+        /// The endpoint to use for verification.
         endpoint: Endpoint,
+        /// The error that occurred during TLS negotiations.
         err: MidHandshakeSslStream<Conn>
     },
+    /// An error occurred setting up TLS negotiations.
     SetupError {
+        /// The error that occurred setting up TLS negotiations.
         err: ErrorStack
     },
+    /// Error splitting this error into permanent and completable components.
+    ///
+    /// This should never happen.
     BadSplit
 }
 
+/// Pending TLS session negotiation state.
 #[derive(Debug)]
 pub enum TLSNegotiatePending<Inner, Endpoint, Conn> {
+    /// Negotiations are pending on the lower-level channel.
     Inner {
+        /// The lower-level channel state.
         pending: Inner
     },
+    /// TLS negotiations are pending.
     TLS {
+        /// The endpoint to use for verification.
         endpoint: Endpoint,
+        /// The pending negotiation state.
         pending: MidHandshakeSslStream<Conn>
     }
 }

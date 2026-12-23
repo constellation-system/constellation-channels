@@ -16,11 +16,11 @@
 // License along with this program.  If not, see
 // <https://www.gnu.org/licenses/>.
 
-//! A flexible, configurable [FarChannel] instance.
+//! A flexible, configurable [`FarChannel`] instance.
 //!
 //! Compound channels support arbitrary nesting of different channel
 //! types, which can be constructed according to a configuration.
-//! This functionality is provided by [CompoundFarChannel].  Most
+//! This functionality is provided by [`CompoundFarChannel`].  Most
 //! applications should use these implementations, unless there is a
 //! good reason to impose more stringent restrictions on what types of
 //! channels can be configured.
@@ -157,31 +157,31 @@ use crate::tls::TLSShutdownNegoPending;
 use crate::tls::TLSShutdownNegotiatorState;
 use crate::tls::TLSStartError;
 
-/// Type alias for [CompoundNearConnector] instances that use
-/// [TLSPeerConfig] as their TLS configuration.
+/// Type alias for [`CompoundNearConnector`] instances that use
+/// [`TLSPeerConfig`] as their TLS configuration.
 type ProxyNearConnector = CompoundResolvingNearConnector<TLSPeerConfig>;
 
 /// Versatile IP-only far-link channel.
 ///
-/// This is a subset of [CompoundFarChannel] that supports only
+/// This is a subset of [`CompoundFarChannel`] that supports only
 /// IP-based protocols (no Unix sockets).  This is used primarily for
 /// SOCKS5 relays.
 pub enum CompoundFarIPChannel {
-    /// Wrapper around a [UDPFarChannel].
+    /// Wrapper around a [`UDPFarChannel`].
     UDP {
-        /// The inner [UDPFarChannel].
+        /// The inner [`UDPFarChannel`].
         udp: UDPFarChannel
     },
     #[cfg(feature = "dtls")]
-    /// Wrapper around a [DTLSFarChannel].
+    /// Wrapper around a [`DTLSFarChannel`].
     DTLS {
-        /// The inner [DTLSFarChannel].
+        /// The inner [`DTLSFarChannel`].
         dtls: Box<DTLSFarChannel<CompoundFarIPChannel>>
     },
     #[cfg(feature = "socks5")]
-    /// Wrapper around a [SOCKS5FarChannel].
+    /// Wrapper around a [`SOCKS5FarChannel`].
     SOCKS5 {
-        /// The inner [SOCKS5FarChannel].
+        /// The inner [`SOCKS5FarChannel`].
         socks5: Box<
             SOCKS5FarChannel<
                 ProxyNearConnector,
@@ -194,24 +194,24 @@ pub enum CompoundFarIPChannel {
 
 /// Versatile far-link channel.
 ///
-/// This is a [FarChannel] instance that can support arbitrarily
+/// This is a [`FarChannel`] instance that can support arbitrarily
 /// complex nested channel configurations consisting of SOCKS5 and DTLS
 /// layers, with either UDP or Unix domain sockets serving as the base
 /// connections.
 ///
-/// See [CompoundFarChannelConfig] for example configuratons.
+/// See [`CompoundFarChannelConfig`] for example configuratons.
 ///
 /// # Usage
 ///
 /// The primary use of a `CompoundFarChannel` takes place through its
-/// [FarChannel] instance.
+/// [`FarChannel`] instance.
 ///
 /// ## Configuration and Creation
 ///
 /// A `CompoundFarChannel` is created using the
-/// [new](FarChannelCreate::new) function from its [FarChannel]
-/// instance.  This function takes a
-/// [CompoundFarConnectorConfig](crate::config::CompoundFarChannelConfig)
+/// [`create`](FarChannelCreate::create) function from its
+/// [`FarChannel`] instance.  This function takes a
+/// [`CompoundFarConnectorConfig`](crate::config::CompoundFarChannelConfig)
 /// as its principal argument, which supplies all configuration
 /// unformation.
 ///
@@ -244,9 +244,9 @@ pub enum CompoundFarIPChannel {
 /// ```
 pub enum CompoundFarChannel {
     #[cfg(feature = "unix")]
-    /// Wrapper around a [UnixFarChannel].
+    /// Wrapper around a [`UnixFarChannel`].
     Unix {
-        /// The inner [UnixFarChannel].
+        /// The inner [`UnixFarChannel`].
         unix: UnixFarChannel
     },
     #[cfg(feature = "dtls")]
@@ -258,6 +258,8 @@ pub enum CompoundFarChannel {
     }
 }
 
+/// Multiplexer for [`State`](Negotiator::State)s for
+/// [`CompoundFarIPChannel`] acquire negotiations.
 pub enum CompoundFarIPChannelAcquireState {
     #[cfg(feature = "socks5")]
     SOCKS5 {
@@ -273,6 +275,8 @@ pub enum CompoundFarIPChannelAcquireState {
     }
 }
 
+/// Multiplexer for [`State`](Negotiator::State)s for
+/// [`CompoundFarChannel`] acquire negotiations.
 pub enum CompoundFarChannelAcquireState {
     #[cfg(feature = "unix")]
     Unix { unix: UnixSocketPath },
@@ -281,8 +285,8 @@ pub enum CompoundFarChannelAcquireState {
     }
 }
 
-/// Multiplexer for [Acquired](FarChannel::Acquired)s for
-/// [CompoundFarIPChannel].
+/// Multiplexer for [`Acquired`](FarChannel::Acquired)s for
+/// [`CompoundFarIPChannel`].
 pub enum CompoundFarIPChannelAcquired {
     UDP {
         udp: SocketAddr
@@ -299,8 +303,8 @@ pub enum CompoundFarIPChannelAcquired {
     }
 }
 
-/// Multiplexer for [Acquired](FarChannel::Acquired)s for
-/// [CompoundFarChannel].
+/// Multiplexer for [`Acquired`](FarChannel::Acquired)s for
+/// [`CompoundFarChannel`].
 pub enum CompoundFarChannelAcquired {
     #[cfg(feature = "unix")]
     Unix {
@@ -311,8 +315,8 @@ pub enum CompoundFarChannelAcquired {
     }
 }
 
-/// Multiplexer for [Param](FarChannelSocket::Param)s for
-/// [CompoundFarIPChannel].
+/// Multiplexer for [`Param`](FarChannelSocket::Param)s for
+/// [`CompoundFarIPChannel`].
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub enum CompoundFarIPChannelParam {
     UDP {
@@ -329,8 +333,8 @@ pub enum CompoundFarIPChannelParam {
     }
 }
 
-/// Multiplexer for [Param](FarChannelSocket::Param)s for
-/// [CompoundFarChannel].
+/// Multiplexer for [`Param`](FarChannelSocket::Param)s for
+/// [`CompoundFarChannel`].
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub enum CompoundFarChannelParam {
     #[cfg(feature = "unix")]
@@ -342,7 +346,7 @@ pub enum CompoundFarChannelParam {
     }
 }
 
-/// [DatagramXfrm] instance for [CompoundFarChannel]s.
+/// [`DatagramXfrm`] instance for [`CompoundFarChannel`]s.
 pub enum CompoundFarChannelXfrm<Unix, UDP>
 where
     Unix: DatagramXfrm<LocalAddr = UnixSocketPath, PeerAddr = UnixSocketPath>,
@@ -354,7 +358,7 @@ where
     }
 }
 
-/// [DatagramXfrm] instance for [CompoundFarIPChannel]s.
+/// [`DatagramXfrm`] instance for [`CompoundFarIPChannel`]s.
 pub enum CompoundFarIPChannelXfrm<Unix, UDP>
 where
     Unix: DatagramXfrm<LocalAddr = UnixSocketPath, PeerAddr = UnixSocketPath>,
@@ -368,8 +372,8 @@ where
     }
 }
 
-/// Multiplexer for [AcquireError](FarChannel::AcquireError)s for
-/// [CompoundFarChannel].
+/// Multiplexer for [`AcquireError`](FarChannel::AcquireError)s for
+/// [`CompoundFarIPChannel`].
 #[derive(Debug)]
 pub enum CompoundFarIPChannelAcquireError {
     #[cfg(feature = "socks5")]
@@ -383,6 +387,8 @@ pub enum CompoundFarIPChannelAcquireError {
     }
 }
 
+/// Multiplexer for [`AcquireError`](FarChannel::AcquireError)s for
+/// [`CompoundFarChannel`].
 #[derive(Debug)]
 pub enum CompoundFarChannelAcquireError {
     IP {
@@ -390,8 +396,8 @@ pub enum CompoundFarChannelAcquireError {
     }
 }
 
-/// Multiplexer for [CreateError](FarChannelCreate::CreateError)s for
-/// [CompoundFarChannel].
+/// Multiplexer for [`CreateError`](FarChannelCreate::CreateError)s for
+/// [`CompoundFarChannel`].
 #[derive(Debug)]
 pub enum CompoundFarChannelCreateError {
     IO {
@@ -408,6 +414,8 @@ pub enum CompoundFarChannelCreateError {
     }
 }
 
+/// Multiplexer for pending [`Negotiator`] state for acquisition
+/// negotiations for [`CompoundFarIPChannel`].
 pub enum CompoundFarIPChannelAcquireNegoPending {
     #[cfg(feature = "socks5")]
     SOCKS5 {
@@ -423,12 +431,16 @@ pub enum CompoundFarIPChannelAcquireNegoPending {
     }
 }
 
+/// Multiplexer for pending [`Negotiator`] state for acquisition
+/// negotiations for [`CompoundFarChannel`].
 pub enum CompoundFarChannelAcquireNegoPending {
     IP {
         ip: CompoundFarIPChannelAcquireNegoPending
     }
 }
 
+/// Multiplexer for [`Negotiator`] error for acquisition
+/// negotiations for [`CompoundFarIPChannel`].
 #[derive(Debug)]
 pub enum CompoundFarIPChannelAcquireNegoError {
     #[cfg(feature = "socks5")]
@@ -443,6 +455,8 @@ pub enum CompoundFarIPChannelAcquireNegoError {
     Mismatch
 }
 
+/// Multiplexer for [`Negotiator`] error for acquisition
+/// negotiations for [`CompoundFarChannel`].
 #[derive(Debug)]
 pub enum CompoundFarChannelAcquireNegoError {
     IP {
@@ -451,6 +465,8 @@ pub enum CompoundFarChannelAcquireNegoError {
     Mismatch
 }
 
+/// Multiplexer for [`Negotiator`] error for creation
+/// negotiations for [`CompoundFarChannel`].
 #[derive(Debug)]
 pub enum CompoundFarChannelCreateNegoError {
     #[cfg(feature = "socks5")]
@@ -464,6 +480,8 @@ pub enum CompoundFarChannelCreateNegoError {
     }
 }
 
+/// Multiplexer for error for acquired shutdown for
+/// [`CompoundFarIPChannel`].
 #[derive(Debug)]
 pub enum CompoundFarIPChannelShutdownAcquiredError {
     #[cfg(feature = "socks5")]
@@ -478,6 +496,8 @@ pub enum CompoundFarIPChannelShutdownAcquiredError {
     Mismatch
 }
 
+/// Multiplexer for error for acquired shutdown for
+/// [`CompoundFarChannel`].
 #[derive(Debug)]
 pub enum CompoundFarChannelShutdownAcquiredError {
     IP {
@@ -486,6 +506,8 @@ pub enum CompoundFarChannelShutdownAcquiredError {
     Mismatch
 }
 
+/// Multiplexer for [`Negotiator`] error for acquired shutdown
+/// negotiations for [`CompoundFarIPChannel`].
 #[derive(Debug)]
 pub enum CompoundFarIPChannelShutdownAcquiredNegoError {
     #[cfg(feature = "socks5")]
@@ -500,6 +522,8 @@ pub enum CompoundFarIPChannelShutdownAcquiredNegoError {
     Mismatch
 }
 
+/// Multiplexer for [`Negotiator`] error for acquired shutdown
+/// negotiations for [`CompoundFarChannel`].
 #[derive(Debug)]
 pub enum CompoundFarChannelShutdownAcquiredNegoError {
     IP {
@@ -508,14 +532,14 @@ pub enum CompoundFarChannelShutdownAcquiredNegoError {
     Mismatch
 }
 
-/// Multiplexer for [Socket](FarChannelSocket::Socket)s for
-/// [CompoundFarIPChannel].
+/// Multiplexer for [`Socket`](FarChannelSocket::Socket)s for
+/// [`CompoundFarIPChannel`].
 pub enum CompoundFarIPChannelSocket {
     UDP { udp: UDPFarSocket }
 }
 
-/// Multiplexer for [Socket](FarChannelSocket::Socket)s for
-/// [CompoundFarChannel].
+/// Multiplexer for [`Socket`](FarChannelSocket::Socket)s for
+/// [`CompoundFarChannel`].
 pub enum CompoundFarChannelSocket {
     #[cfg(feature = "unix")]
     Unix {
@@ -526,8 +550,8 @@ pub enum CompoundFarChannelSocket {
     }
 }
 
-/// Multiplexer for [Addr](Socket::Addr)s for
-/// [CompoundFarChannelSocket].
+/// Multiplexer for [`Addr`](Socket::Addr)s for
+/// [`CompoundFarChannelSocket`].
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum CompoundFarChannelAddr {
     #[cfg(feature = "unix")]
@@ -539,12 +563,14 @@ pub enum CompoundFarChannelAddr {
     }
 }
 
+/// Error for wrong header size for a [`CompoundFarIPChannel`].
 #[derive(Debug)]
 pub enum CompoundFarIPChannelSizeError<UDP> {
     UDP { udp: UDP },
     Mismatch
 }
 
+/// Error for wrong header size for a [`CompoundFarChannel`].
 #[derive(Debug)]
 pub enum CompoundFarChannelSizeError<Unix, UDP> {
     Unix {
@@ -556,8 +582,8 @@ pub enum CompoundFarChannelSizeError<Unix, UDP> {
     Mismatch
 }
 
-/// Multiplexer for [SocketError](FarChannelSocket::SocketError)s for
-/// [CompoundFarIPChannel].
+/// Multiplexer for [`SocketError`](FarChannelSocket::SocketError)s for
+/// [`CompoundFarIPChannel`].
 #[derive(Debug)]
 pub enum CompoundFarIPChannelSocketError {
     UDP {
@@ -570,8 +596,8 @@ pub enum CompoundFarIPChannelSocketError {
     Mismatch
 }
 
-/// Multiplexer for [SocketError](FarChannelSocket::SocketError)s for
-/// [CompoundFarChannel].
+/// Multiplexer for [`SocketError`](FarChannelSocket::SocketError)s for
+/// [`CompoundFarChannel`].
 #[derive(Debug)]
 pub enum CompoundFarChannelSocketError {
     #[cfg(feature = "unix")]
@@ -583,8 +609,8 @@ pub enum CompoundFarChannelSocketError {
     }
 }
 
-/// Multiplexer for [XfrmError](FarChannelXfrm::XfrmError)s for
-/// [CompoundFarChannel].
+/// Multiplexer for [`XfrmError`](FarChannelXfrm::XfrmError)s for
+/// [`CompoundFarChannel`].
 #[derive(Debug)]
 pub enum CompoundFarChannelXfrmError {
     #[cfg(feature = "socks5")]
@@ -594,8 +620,8 @@ pub enum CompoundFarChannelXfrmError {
     Mismatch
 }
 
-/// Multiplexer for [XfrmError](FarChannelXfrm::XfrmError)s for
-/// [CompoundFarChannel].
+/// Multiplexer for [`XfrmError`](FarChannelXfrm::XfrmError)s for
+/// [`CompoundFarChannel`].
 #[derive(Debug)]
 pub enum CompoundFarIPChannelXfrmWrapError<Unix, UDP> {
     UDP {
@@ -608,8 +634,8 @@ pub enum CompoundFarIPChannelXfrmWrapError<Unix, UDP> {
     Mismatch
 }
 
-/// Multiplexer for [XfrmError](FarChannelXfrm::XfrmError)s for
-/// [CompoundFarChannel].
+/// Multiplexer for [`XfrmError`](FarChannelXfrm::XfrmError)s for
+/// [`CompoundFarChannel`].
 #[derive(Debug)]
 pub enum CompoundFarChannelXfrmWrapError<Unix, UDP> {
     Unix {
@@ -621,7 +647,7 @@ pub enum CompoundFarChannelXfrmWrapError<Unix, UDP> {
     Mismatch
 }
 
-/// [Negotiator] instance for inbound sessions for [CompoundFarChannel]s.
+/// [`Negotiator`] instance for inbound sessions for [`CompoundFarChannel`]s.
 pub enum CompoundInboundNegotiator {
     Basic,
     IP {
@@ -632,6 +658,7 @@ pub enum CompoundInboundNegotiator {
     }
 }
 
+/// [`Negotiator`] instance for inbound sessions for [`CompoundFarIPChannel`]s.
 pub enum CompoundIPInboundNegotiator {
     Basic,
     DTLS {
@@ -639,7 +666,7 @@ pub enum CompoundIPInboundNegotiator {
     }
 }
 
-/// [Negotiator] instance for outbound sessions for [CompoundFarChannel]s.
+/// [`Negotiator`] instance for outbound sessions for [`CompoundFarChannel`]s.
 pub enum CompoundOutboundNegotiator {
     Basic,
     IP {
@@ -650,6 +677,8 @@ pub enum CompoundOutboundNegotiator {
     }
 }
 
+/// [`Negotiator`] instance for outbound sessions for
+/// [`CompoundFarIPChannel`]s.
 pub enum CompoundIPOutboundNegotiator {
     Basic,
     DTLS {
@@ -657,8 +686,8 @@ pub enum CompoundIPOutboundNegotiator {
     }
 }
 
-/// [Negotiator] instance for shutting down sessions for
-/// [CompoundFarChannel]s.
+/// [`Negotiator`] instance for shutting down sessions for
+/// [`CompoundFarChannel`]s.
 pub enum CompoundShutdownNegotiator<Unix, UDP>
 where
     Unix: DatagramXfrm<LocalAddr = UnixSocketPath, PeerAddr = UnixSocketPath>,
@@ -677,8 +706,8 @@ where
     }
 }
 
-/// [Negotiator] instance for shutting down sessions for
-/// [CompoundFarChannel]s.
+/// [`Negotiator`] instance for shutting down sessions for
+/// [`CompoundFarChannel`]s.
 pub enum CompoundIPShutdownNegotiator<Unix, UDP>
 where
     Unix: DatagramXfrm<LocalAddr = UnixSocketPath, PeerAddr = UnixSocketPath>,
@@ -694,8 +723,8 @@ where
     }
 }
 
-/// [Negotiator] instance for shutting down acquired channels for
-/// [CompoundFarChannel]s.
+/// [`Negotiator`] instance for shutting down acquired channels for
+/// [`CompoundFarChannel`]s.
 pub enum CompoundAcquiredShutdownNegotiateState {
     Basic,
     IP {
@@ -711,8 +740,8 @@ pub enum CompoundAcquiredShutdownNegotiateState {
     }
 }
 
-/// [Negotiator] instance for shutting down acquired channels for
-/// [CompoundFarChannel]s.
+/// [`Negotiator`] instance for shutting down acquired channels for
+/// [`CompoundFarChannel`]s.
 pub enum CompoundIPAcquiredShutdownNegotiateState {
     Basic,
     SOCKS5 {
@@ -725,6 +754,8 @@ pub enum CompoundIPAcquiredShutdownNegotiateState {
     }
 }
 
+/// Multiplexer for [`State`](Negotiator::State) for
+/// [`CompoundInboundNegotiator`].
 pub enum CompoundInboundNegotiatorState<Unix, UDP>
 where
     Unix: DatagramXfrm<LocalAddr = UnixSocketPath, PeerAddr = UnixSocketPath>,
@@ -744,6 +775,8 @@ where
     }
 }
 
+/// Multiplexer for [`State`](Negotiator::State) for
+/// [`CompoundIPInboundNegotiator`].
 pub enum CompoundIPInboundNegotiatorState<Unix, UDP>
 where
     Unix: DatagramXfrm<LocalAddr = UnixSocketPath, PeerAddr = UnixSocketPath>,
@@ -760,6 +793,8 @@ where
     }
 }
 
+/// Multiplexer for [`State`](Negotiator::State) for
+/// [`CompoundOutboundNegotiator`].
 pub enum CompoundOutboundNegotiatorState<Unix, UDP>
 where
     Unix: DatagramXfrm<LocalAddr = UnixSocketPath, PeerAddr = UnixSocketPath>,
@@ -779,6 +814,8 @@ where
     }
 }
 
+/// Multiplexer for [`State`](Negotiator::State) for
+/// [`CompoundIPOutboundNegotiator`].
 pub enum CompoundIPOutboundNegotiatorState<Unix, UDP>
 where
     Unix: DatagramXfrm<LocalAddr = UnixSocketPath, PeerAddr = UnixSocketPath>,
@@ -795,6 +832,8 @@ where
     }
 }
 
+/// Multiplexer for [`State`](Negotiator::State) for
+/// [`CompoundShutdownNegotiator`].
 pub enum CompoundShutdownNegotiatorState<Unix, UDP>
 where
     Unix: DatagramXfrm<LocalAddr = UnixSocketPath, PeerAddr = UnixSocketPath>,
@@ -813,6 +852,8 @@ where
     }
 }
 
+/// Multiplexer for [`State`](Negotiator::State) for
+/// [`CompoundIPShutdownNegotiator`].
 pub enum CompoundIPShutdownNegotiatorState<Unix, UDP>
 where
     Unix: DatagramXfrm<LocalAddr = UnixSocketPath, PeerAddr = UnixSocketPath>,
@@ -828,6 +869,8 @@ where
     }
 }
 
+/// Multiplexer for pending negotiations for
+/// [`CompoundInboundNegotiator`].
 pub enum CompoundInboundNegotiatorPending<Unix, UDP>
 where
     Unix: DatagramXfrm<LocalAddr = UnixSocketPath, PeerAddr = UnixSocketPath>,
@@ -845,6 +888,8 @@ where
     }
 }
 
+/// Multiplexer for pending negotiations for
+/// [`CompoundIPInboundNegotiator`].
 pub enum CompoundIPInboundNegotiatorPending<Unix, UDP>
 where
     Unix: DatagramXfrm<LocalAddr = UnixSocketPath, PeerAddr = UnixSocketPath>,
@@ -859,6 +904,8 @@ where
     }
 }
 
+/// Multiplexer for pending negotiations for
+/// [`CompoundOutboundNegotiator`].
 pub enum CompoundOutboundNegotiatorPending<Unix, UDP>
 where
     Unix: DatagramXfrm<LocalAddr = UnixSocketPath, PeerAddr = UnixSocketPath>,
@@ -876,6 +923,8 @@ where
     }
 }
 
+/// Multiplexer for pending negotiations for
+/// [`CompoundIPOutboundNegotiator`].
 pub enum CompoundIPOutboundNegotiatorPending<Unix, UDP>
 where
     Unix: DatagramXfrm<LocalAddr = UnixSocketPath, PeerAddr = UnixSocketPath>,
@@ -890,6 +939,8 @@ where
     }
 }
 
+/// Multiplexer for pending negotiations for
+/// [`CompoundShutdownNegotiator`].
 pub enum CompoundShutdownNegotiatorPending<Unix, UDP>
 where
     Unix: DatagramXfrm<LocalAddr = UnixSocketPath, PeerAddr = UnixSocketPath>,
@@ -907,6 +958,8 @@ where
     }
 }
 
+/// Multiplexer for pending negotiations for
+/// [`CompoundIPShutdownNegotiator`].
 pub enum CompoundIPShutdownNegotiatorPending<Unix, UDP>
 where
     Unix: DatagramXfrm<LocalAddr = UnixSocketPath, PeerAddr = UnixSocketPath>,
@@ -921,8 +974,8 @@ where
     }
 }
 
-/// [Negotiator] instance for shutting down acquired channels for
-/// [CompoundFarChannel]s.
+/// [`Negotiator`] instance for shutting down acquired channels for
+/// [`CompoundFarChannel`]s.
 pub enum CompoundAcquiredShutdownNegotiatePending {
     Basic,
     IP {
@@ -939,8 +992,8 @@ pub enum CompoundAcquiredShutdownNegotiatePending {
     }
 }
 
-/// [Negotiator] instance for shutting down acquired channels for
-/// [CompoundFarChannel]s.
+/// [`Negotiator`] instance for shutting down acquired channels for
+/// [`CompoundFarChannel`]s.
 pub enum CompoundIPAcquiredShutdownNegotiatePending {
     Basic,
     SOCKS5 {
@@ -954,6 +1007,8 @@ pub enum CompoundIPAcquiredShutdownNegotiatePending {
     }
 }
 
+/// Multiplexer for errors that can occur during inbound session
+/// negotiations.
 #[derive(Debug)]
 pub enum CompoundInboundNegoError {
     DTLS {
@@ -961,6 +1016,8 @@ pub enum CompoundInboundNegoError {
     }
 }
 
+/// Multiplexer for errors that can occur during outbound session
+/// negotiations.
 #[derive(Debug)]
 pub enum CompoundOutboundNegoError {
     DTLS {
@@ -968,6 +1025,7 @@ pub enum CompoundOutboundNegoError {
     }
 }
 
+/// Multiplexer for errors that can occur during channel negotiations.
 #[derive(Debug)]
 pub enum CompoundNegotiateError {
     DTLS {
@@ -976,6 +1034,8 @@ pub enum CompoundNegotiateError {
     Mismatch
 }
 
+/// Multiplexer for errors that can occur during channel shutdown
+/// negotiations.
 #[derive(Debug)]
 pub enum CompoundShutdownError {
     DTLS {
@@ -984,6 +1044,7 @@ pub enum CompoundShutdownError {
     Mismatch
 }
 
+/// Multiplexer for errors that can occur starting channel negotiations.
 #[derive(Debug)]
 pub enum CompoundNegotiatorStartError {
     DTLS {
@@ -995,15 +1056,15 @@ pub enum CompoundNegotiatorStartError {
 }
 
 /// Message credentials that can be harvested from
-/// [CompoundFarChannel]s.
+/// [`CompoundFarChannel`]s.
 #[derive(Clone)]
 pub enum CompoundFarChannelMsgCred {
-    /// Credential harvested from a [UnixFarChannel].
+    /// Credential harvested from a [`UnixFarChannel`].
     Unix {
         /// Unix socket message credentials.
         unix: ()
     },
-    /// Credential harvested from a [CompoundFarIPChannel].
+    /// Credential harvested from a [`CompoundFarIPChannel`].
     IP {
         /// IP credentials.
         ///
@@ -1013,10 +1074,10 @@ pub enum CompoundFarChannelMsgCred {
 }
 
 /// Message credentials that can be harvested from
-/// [CompoundFarIPChannel]s.
+/// [`CompoundFarIPChannel`]s.
 #[derive(Clone)]
 pub enum CompoundFarIPChannelMsgCred {
-    /// Credentials harvested from a [UDPFarChannel].
+    /// Credentials harvested from a [`UDPFarChannel`].
     ///
     /// These are unsafe.
     UDP {
@@ -1028,7 +1089,7 @@ pub enum CompoundFarIPChannelMsgCred {
 }
 
 /// Session credentials that can be harvested from
-/// [CompoundFarChannel]s.
+/// [`CompoundFarChannel`]s.
 pub enum CompoundFarChannelSessionCred {
     /// Credential harvested from DTLS sessions.
     #[cfg(feature = "dtls")]
@@ -1046,6 +1107,7 @@ pub enum CompoundFarChannelSessionCred {
     }
 }
 
+/// Credentials that can be harvested from a [`CompoundFarIPChannel`].
 pub enum CompoundFarIPChannelSessionCred {
     /// Credential harvested from DTLS sessions.
     #[cfg(feature = "dtls")]
@@ -1060,7 +1122,7 @@ pub enum CompoundFarIPChannelSessionCred {
     }
 }
 
-/// Multiplexer for [Flow]s for [CompoundFarChannel].
+/// Multiplexer for flows for [`CompoundFarIPChannel`].
 pub enum CompoundIPFlow<Unix, UDP>
 where
     Unix: DatagramXfrm<LocalAddr = UnixSocketPath, PeerAddr = UnixSocketPath>,
@@ -1076,6 +1138,7 @@ where
     }
 }
 
+/// Multiplexer for flows for [`CompoundFarChannel`].
 pub enum CompoundFlow<Unix, UDP>
 where
     Unix: DatagramXfrm<LocalAddr = UnixSocketPath, PeerAddr = UnixSocketPath>,
@@ -1100,12 +1163,8 @@ pub enum CompoundFarChannelSessionCredError<Cred> {
     BadAddr
 }
 
-pub enum CompoundOwnedIPFlowsNegotiateError {
-    DTLS {
-        error: Box<DTLSNegotiateError<CompoundOwnedIPFlowsNegotiateError>>
-    }
-}
-
+/// Multiplexer for errors that can occur resolving on a
+/// [`CompoundFarIPChannel`].
 #[derive(Debug)]
 pub enum CompoundFarIPChannelAcquiredResolverError {
     SOCKS5 {
@@ -1117,6 +1176,8 @@ pub enum CompoundFarIPChannelAcquiredResolverError {
     UDPResolve
 }
 
+/// Multiplexer for errors that can occur resolving on a
+/// [`CompoundFarChannel`].
 #[derive(Debug)]
 pub enum CompoundFarChannelAcquiredResolverError {
     IP {
@@ -1125,6 +1186,8 @@ pub enum CompoundFarChannelAcquiredResolverError {
     UnixResolve
 }
 
+/// Multiplexer for errors that can occur obtaining a channel
+/// parameter on a [`CompoundFarIPChannel`].
 #[derive(Debug)]
 pub enum CompoundFarChannelParamError<Unix, UDP> {
     Unix {
@@ -1136,17 +1199,23 @@ pub enum CompoundFarChannelParamError<Unix, UDP> {
     Mismatch
 }
 
+/// Multiplexer for errors that can occur obtaining a channel
+/// parameter on a [`CompoundFarChannel`].
 #[derive(Debug)]
 pub enum CompoundFarIPChannelParamError<UDP> {
     UDP { err: UDP },
     Mismatch
 }
 
+/// Multiplexer for errors that can occur transforming an endpoint
+/// address.
 #[derive(Debug)]
 pub enum CompoundFarIPChannelXfrmPeerAddrError {
     SOCKS5
 }
 
+/// Multiplexer for errors that can occur transforming a
+/// [`CompoundFarChannelSessionCred`] to a [`BasicCred`].
 #[derive(Debug)]
 pub enum CompoundFarChannelSessionCredToBasicCredError {
     SSL {
@@ -5946,32 +6015,6 @@ where
             CompoundFarChannelSessionCredError::Basic { error } => error.fmt(f),
             CompoundFarChannelSessionCredError::BadAddr => {
                 write!(f, "address type mismatch")
-            }
-        }
-    }
-}
-
-impl Debug for CompoundOwnedIPFlowsNegotiateError {
-    fn fmt(
-        &self,
-        f: &mut Formatter
-    ) -> Result<(), std::fmt::Error> {
-        match self {
-            CompoundOwnedIPFlowsNegotiateError::DTLS { error } => {
-                write!(f, "{}", error)
-            }
-        }
-    }
-}
-
-impl Display for CompoundOwnedIPFlowsNegotiateError {
-    fn fmt(
-        &self,
-        f: &mut Formatter
-    ) -> Result<(), std::fmt::Error> {
-        match self {
-            CompoundOwnedIPFlowsNegotiateError::DTLS { error } => {
-                write!(f, "{}", error)
             }
         }
     }

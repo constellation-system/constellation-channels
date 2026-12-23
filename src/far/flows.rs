@@ -18,94 +18,27 @@
 
 //! Traffic flow multiplexers.
 //!
-//! Far-link channels are connectionless, and may send and receive
-//! traffic from multiple peers on a single socket.  Moreover, some
-//! [FarChannel](crate::far::FarChannel) implementations support
+//! This module provides [`Flows`], which implements traffic-splitting
+//! for [`FarChannel`](crate::far::FarChannel)s.  Far channels are
+//! connectionless, and may send and receive traffic from multiple
+//! peers on a single socket.  Moreover, some
+//! [`FarChannel`](crate::far::FarChannel) implementations support
 //! session protocol negotiations with peers (such as with DTLS).
 //! This requires a mechanism for splitting out traffic flows with
 //! individual peers and managing them as separate entities.
 //!
 //! # Usage
 //!
-//! The two primary APIs in the module are the traffic splitter and
-//! [Flow] APIs.  `Flow` represents an individual traffic flow, and
-//! implementations must also provide [Read] and [Write]
-//! implementations.  Traffic splitters have two separate APIs
-//! depending on whether the instance is owned or borrowed.  They can
-//! be thought of as an abstraction over a socket, and can be used to
-//! obtain individual [Flow]s for each peer.
+//! [`Flows`] can be thought of as a wrapper around a socket created
+//! by a [`FarChannel`](crate::far::FarChannel).  It splits incoming
+//! traffic into "flows" by origin (counterparty address), providing
+//! [`BufferedFlow`]s on which the [`Read`] trait is implemented.
 //!
-//! ## Obtaining [Flow]s from Traffic Splitters
-//!
-//! Traffic splitter instances should also provide implementations of
-//! one of two sub-traits: [OwnedFlows] and [BorrowedFlows].  Both
-//! sub-traits provide two functions: [flow](OwnedFlowsOutbound::flow) and
-//! [listen](OwnedFlowsInbound::listen).
-//!
-//! Users can obtain a flow for a given peer from an address using
-//! `flow`.  This is typically used to establish a client or
-//! peer-to-peer flow with a known endpoint.
-//!
-//! Additionally, users can obtain inbound flows from arbitrary peers
-//! using `listen`.  This is typically used in a server-type use case.
-//!
-//! ## Borrowed vs. Owned Traffic Splitters
-//!
-//! The traffic splitters API is split into two trait hierarchies,
-//! depending on whether the associated traffic splitters are owned or
-//! borrowed:
-//!
-//! - The borrowed trait hierarchy is characterized primarily by
-//!   [BorrowedFlows], and assumes that individual [Flow]s represent a mutable
-//!   borrow of the parent traffic splitter object.  In general, this means that
-//!   only one `Flow` can exist at any given time.  This supports very simple
-//!   implementations, and is intended for simple usage patterns, such as
-//!   "one-shot" clients. Implementations generally represent a thin
-//!   abstraction, do not have internal buffering, and do not support sharing.
-//!
-//! - The owned trait hierarchy is characterized by the [OwnedFlowsInbound] and
-//!   [OwnedFlowsOutbound] traits, and assumes that individual [Flow]s represent
-//!   owned objects, separate from their parent `Flows`.  This supports more
-//!   complicated implementations, and is suitable for general use.
-//!   Implementations support sharing and potentially inter-thread
-//!   communication, and thus will generally have internal buffering and
-//!   possibly synchronization of some kind.  `OwnedFlows` is typically
-//!   appropriate for components of larger systems, continuously-running peer
-//!   services or connectors, or anything acting like a server.  Typically, the
-//!   [FarChannelRegistry](crate::far::registry::FarChannelRegistry) API will be
-//!   used as the actual mechanism for obtaining owned flows.
-//!
-//! ## Creating Traffic Splitters
+//! # Creating Traffic Splitters
 //!
 //! Traffic splitter instances are obtained from
-//! [FarChannel](crate::far::FarChannel)s directly, through the
-//! [owned_flows](crate::far::FarChannelOwnedFlows::owned_flows) and
-//! [borrowed_flows](crate::far::FarChannelBorrowFlows::borrowed_flows)
-//! functions, depending on whether the specific `Flows` instance
-//! implements [OwnedFlows] or [BorrowedFlows].
-//!
-//! # Implementations
-//!
-//! This module provides several implementations of traffic flow
-//! splitters, each with a different intended usage pattern:
-//!
-//! - [ThreadedFlows] is intended for most complex uses, and implements the
-//!   owned trait API.  This should be used for most complex use cases where
-//!   many different [Flow]s may exist at a given time.  It is also required for
-//!   use with [FarChannelRegistry](crate::far::registry::FarChannelRegistry).
-//!
-//! - [SingleFlow] is intended for uses where a channel will only *ever* be used
-//!   to talk to a single peer.  It implements [BorrowedFlows], and will discard
-//!   any traffic from any peer other than its intended target.  This is
-//!   primarily intended for very simple "one-shot" clients.
-//!
-//! - [MultiFlows] is intended for uses where a channel may talk to multiple
-//!   peers, but will only every talk to a single peer at a given time.  It
-//!   implements [BorrowedFlows], and its [Flow] instance will discard traffic
-//!   from any source other than its current peer.  As only one `Flow` may exist
-//!   at a time, this precludes users from communicating with multiple peers at
-//!   once. This is primarily intended for clients that may dispatch
-//!   transactions to multiple endpoints, and for testing.
+//! [`FarChannel`](crate::far::FarChannel)s directly, through the
+//! [`flows`](crate::far::FarChannelFlows::flows) function.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -145,14 +78,6 @@ use mio::event::Source;
 
 use crate::config::FlowsConfig;
 
-pub trait SocketXfrmTypes {
-    type LocalAddr;
-    type SockAddr: TryFrom<Self::LocalAddr, Error = Self::ConvertError>;
-    type Sock: Socket<Addr = Self::SockAddr> + Sender + Receiver;
-    type Xfrm: DatagramXfrm<LocalAddr = Self::LocalAddr>;
-    type ConvertError: Display;
-}
-
 type MsgBuf = VecDeque<Vec<u8>>;
 
 enum PendingEntry<In, Out> {
@@ -170,6 +95,34 @@ enum PendingEntry<In, Out> {
     }
 }
 
+/// Traffic-splitters for [`FarChannel`](crate::far::FarChannel)s.
+///
+/// This type implements traffic-splitting and session negotiation
+/// functionality over [`FarChannel`](crate::far::FarChannel)s.  This
+/// permits users to interact with a socket created by a
+/// [`FarChannel`](crate::far::FarChannel)s by obtaining
+/// [`BufferedFlow`]s, which communicate exclusively with a single
+/// counterparty.
+///
+/// # Usage
+///
+/// Individual flows (represented by [`BufferedFlow`]) can be
+/// requested using the [`flow`](Flows::flow) function.  These may or
+/// may not return immediately, depending on session negotiations.
+///
+/// The [`listen`](Flows::listen) function receives incoming messages,
+/// which may result in new sessions being started, existing session
+/// negotiations concluding and producing a [`BufferedFlow`], or
+/// messages being delivered to existing [`BufferedFlow`]s.
+///
+/// The [`push`](Flows::push) function attempts to send any backlogged
+/// messages.
+///
+/// # Obtaining `Flows`
+///
+/// A [`Flows`] is obtained from a
+/// [`FarChannel`](crate::far::FarChannel)s directly, through the
+/// [`flows`](crate::far::FarChannelFlows::flows) function.
 pub struct Flows<Flow, Sock, InboundNego, OutboundNego, Xfrm>
 where
     Flow: Session,
@@ -183,7 +136,7 @@ where
     Xfrm::PeerAddr: Clone + Display + Eq + Hash {
     /// Maximum message size.
     msgsize: usize,
-    /// Default [VecDeque] size.
+    /// Default [`VecDeque`] size.
     bufsize: Option<usize>,
     /// Negotiator for outgoing sessions.
     outbound_nego: OutboundNego,
@@ -207,6 +160,30 @@ where
     >
 }
 
+/// Socket-like endpoint for a traffic flow.
+///
+/// This provides a [`Read`]/[`Write`] instance that represents a
+/// single traffic flow for a [`Flows`] object.  The [`Read`] trait
+/// implementation will receive traffic solely from a single
+/// counterparty address, and the [`Write`] trait implementation will
+/// send exclusively to that counterparty.
+///
+/// # Usage
+///
+/// A `BufferedFlow` can be treated similarly to a socket in a
+/// connection-based protocol.  It is interacted with through the
+/// [`Read`], [`Write`], and [`Credentials`] traits.
+///
+/// # Obtaining `BufferedFlow`s
+///
+/// `BufferedFlows` are obtained through the [`Flows::listen`]
+/// function.
+///
+/// # Type Parameters
+///
+/// - `Sock`: Type of low-level sockets.
+///
+/// - `Xfrm`: Type of datagram transformations.
 pub struct BufferedFlow<Sock, Xfrm>
 where
     Xfrm: DatagramXfrm,
@@ -224,11 +201,9 @@ where
     inbuf: Rc<RefCell<MsgBuf>>
 }
 
-pub struct FlowsShutdownNegotiator;
-
 /// Results that can occur when listening.
 ///
-/// See [Flows::listen].
+/// See [`Flows::listen`].
 pub enum ListenResult<Flow, Endpoint> {
     /// A message from a totally new endpoint was received.
     New {
@@ -244,9 +219,14 @@ pub enum ListenResult<Flow, Endpoint> {
     }
 }
 
+/// Results that can occur when listening.
+///
+/// See [`Flows::listen`].
 #[derive(Debug)]
 pub enum FlowsListenError<Xfrm, Start, In, Out> {
+    /// Error occurred during datagram transformation.
     Xfrm {
+        /// The error that occurred during datagram transformation.
         err: Xfrm
     },
     /// Error starting negotiation.
@@ -269,12 +249,15 @@ pub enum FlowsListenError<Xfrm, Start, In, Out> {
         /// The low-level I/O error that occurred.
         err: Error
     },
-    /// Failed to [get_mut](Rc::get_mut).
+    /// Failed to [`get_mut`](Rc::get_mut).
     ///
     /// This should never happen.
     GetMut
 }
 
+/// Errors that can occur when listening.
+///
+/// See [`Flows::listen`].
 #[derive(Debug)]
 pub enum FlowsFlowError<Start, Nego> {
     /// Error starting negotiation.
@@ -292,7 +275,7 @@ pub enum FlowsFlowError<Start, Nego> {
         /// The low-level I/O error that occurred.
         err: Error
     },
-    /// Failed to [get_mut](Rc::get_mut).
+    /// Failed to [`get_mut`](Rc::get_mut).
     ///
     /// This should never happen.
     GetMut,
@@ -364,17 +347,17 @@ where
     <Sock::Addr as TryFrom<Xfrm::LocalAddr>>::Error: Display,
     Xfrm::PeerAddr: Clone + Display + Eq + Hash
 {
-    /// Create a [Flows] from its necessary components.
+    /// Create a [`Flows`] from its necessary components.
     ///
     /// # Parameters
     ///
-    /// - `config`: The configuration object for the [Flows].
+    /// - `config`: The configuration object for the [`Flows`].
     ///
     /// - `socket`: The underlying socket to use.
     ///
-    /// - `inbound_nego`: [Negotiator] to use for inbound sessions.
+    /// - `inbound_nego`: [`Negotiator`] to use for inbound sessions.
     ///
-    /// - `outbound_nego`: [Negotiator] to use for outbound sessions.
+    /// - `outbound_nego`: [`Negotiator`] to use for outbound sessions.
     pub(crate) fn create(
         config: FlowsConfig,
         socket: Sock,
@@ -438,7 +421,7 @@ where
     ///
     /// This will try to send any outbound buffered messages.  These
     /// are messages that were queued up by flows, which could not be
-    /// sent due to [ErrorKind::WouldBlock] results.
+    /// sent due to [`ErrorKind::WouldBlock`] results.
     pub fn push(&mut self) -> Result<(), Error> {
         // Try to get the output buffer to push the message.
         let mut outbuf = self
@@ -482,7 +465,7 @@ where
     ///
     /// This can have the effect of creating a completely new flow, of
     /// producing messages on an existing flow, or of handling the
-    /// traffic internally.  This will be indicated with a [ListenResult].
+    /// traffic internally.  This will be indicated with a [`ListenResult`].
     ///
     /// One message will be processed per call.
     ///
@@ -759,7 +742,7 @@ where
     /// This may or may not immediately return the requested flow,
     /// depending on whether negotiations concluded immediately.  If
     /// negotiations did not conclude immediately, then the flow will
-    /// be reported in a future call to [listen](Flows::listen).
+    /// be reported in a future call to [`listen`](Flows::listen).
     ///
     /// # Parameters
     ///
@@ -776,7 +759,7 @@ where
     /// - `Some(..)`: Negotiations finished immediately, and a flow was created.
     ///
     /// - `None`: Negotiations are ongoing, and the flow will be reported in a
-    ///   future call to [listen](Flows::listen).
+    ///   future call to [`listen`](Flows::listen).
     pub fn flow(
         &mut self,
         param: &OutboundNego::Param,
@@ -1169,6 +1152,13 @@ where
     }
 }
 
+/// Attempt to obtain a flow immediately; intended primarily for testing.
+///
+/// This is a simple function that tries to obtain a flow immediately
+/// from a [`Flows`] through the [`flow`](Flows::flow) function.  It
+/// will fail if the call does not immediately result in a flow.
+///
+/// This is intended for testing.
 pub fn connect_one<Flow, Sock, InboundNego, OutboundNego, Xfrm>(
     flows: &mut Flows<Flow, Sock, InboundNego, OutboundNego, Xfrm>,
     poll: &mut Poll,
@@ -1196,6 +1186,13 @@ where
         })
 }
 
+/// Fully negotiate one session on a [`Flows`].
+///
+/// This will [`poll`](Poll::poll) on `poll`, ignoring all but `listen`
+/// and then call [`listen`](Flows::listen) until success.
+///
+/// This is intended primarily for testing and will not function well
+/// in a more general context.
 pub fn accept_one<Flow, Sock, InboundNego, OutboundNego, Xfrm>(
     flows: &mut Flows<Flow, Sock, InboundNego, OutboundNego, Xfrm>,
     poll: &mut Poll,
@@ -1255,6 +1252,15 @@ where
     }
 }
 
+/// Write a buffer to a [`Write`] instance connected to a [`Flows`].
+///
+/// This will send `bytes` over `stream` via
+/// [`write_all`](Write::write_all), then [`poll`](Poll::poll) on
+/// `poll`, ignoring all but `listen` and call [`push`](Flows::push)
+/// on `flows` until success.
+///
+/// This is intended primarily for testing and will not function well
+/// in a more general context.
 pub fn write_one<W, Flow, Sock, InboundNego, OutboundNego, Xfrm>(
     flows: &mut Flows<Flow, Sock, InboundNego, OutboundNego, Xfrm>,
     poll: &mut Poll,
@@ -1304,6 +1310,15 @@ where
     Ok(())
 }
 
+/// Read into a buffer from a [`Read`] instance connected to a
+/// [`Flows`].
+///
+/// This will [`poll`](Poll::poll) on `poll`, ignoring all but
+/// `listen` and then call [`listen`](Flows::listen) on `flows` until
+/// success.  It will then [`read`](Read::read) on `stream`.
+///
+/// This is intended primarily for testing and will not function well
+/// in a more general context.
 pub fn read_one<R, Flow, Sock, InboundNego, OutboundNego, Xfrm>(
     flows: &mut Flows<Flow, Sock, InboundNego, OutboundNego, Xfrm>,
     poll: &mut Poll,

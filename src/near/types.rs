@@ -16,6 +16,13 @@
 // License along with this program.  If not, see
 // <https://www.gnu.org/licenses/>.
 
+//! Type-traits for near channels.
+//!
+//! This module defines a number of type traits for dealing with the
+//! large number of type parameters and complex relationships that
+//! occur between them in the [`channels`](crate::near::channels)
+//! types.
+
 use std::fmt::Debug;
 use std::fmt::Display;
 use std::hash::Hash;
@@ -83,30 +90,55 @@ use crate::near::compound::CompoundNearShutdownNegotiatorPending;
 use crate::near::compound::CompoundNegotiatorStartError;
 use crate::near::compound::CompoundShutdownError;
 
+/// Type trait for a session negotiations in a single direction.
+///
+/// This type trait defines the types for both incoming and outgoing
+/// sessions.
 pub trait NearSessionNegoTypes {
+    /// Type of wrapped inbound messages.
+    ///
+    /// These will be unwrapped by message authentication.
     type Wrapper;
+    /// Type of outbound messages.
     type OutMsg;
+    /// Configuration object for [`Decoder`](NearSessionNegoTypes::Decoder).
     type DecoderConfig: Clone + Default;
+    /// Type of errors that can occur creating a
+    /// [`Decoder`](NearSessionNegoTypes::Decoder).
     type DecoderCreateError: Debug + Display + ScopedError;
+    /// [`Decoder`] instance for
+    /// [`Wrapper`](NearSessionNegoTypes::Wrapper) messages.
     type Decoder: Decoder<Self::Wrapper>
         + Create<
             Config = Self::DecoderConfig,
             CreateError = Self::DecoderCreateError
         >;
+    /// Configuration object for [`Encoder`](NearSessionNegoTypes::Encoder).
     type EncoderConfig: Clone + Default;
+    /// Type of errors that can occur creating a
+    /// [`Encoder`](NearSessionNegoTypes::Encoder).
     type EncoderCreateError: Debug + Display + ScopedError;
+    /// [`Encoder`] instance for
+    /// [`OutMsg`](NearSessionNegoTypes::OutMsg) messages.
     type Encoder: Encoder<Self::OutMsg>
         + Create<
             Config = Self::EncoderConfig,
             CreateError = Self::EncoderCreateError
         >;
+    /// Type of session principals.
     type Prin: Clone + Debug + Display + Eq + Hash;
+    /// Configuration object for [`AuthN`](NearSessionNegoTypes::AuthN).
     type AuthNConfig: Clone;
+    /// Pending session negotations for
+    /// [`AuthN`](NearSessionNegoTypes::AuthN).
     type AuthNPending;
+    /// Type of authenticated session produced by
+    /// [`AuthN`](NearSessionNegoTypes::AuthN).
     type AuthNSession: Read
         + Write
         + AuthNed<Self::Prin>
         + Session<PeerAddr = Self::Endpoint>;
+    /// Type of session authenticator.
     type AuthN: CreateWithParam<
             bool,
             Config = Self::AuthNConfig,
@@ -119,10 +151,18 @@ pub trait NearSessionNegoTypes {
             StartError = Self::AuthStartError,
             NegotiateError = Self::AuthNegoError
         >;
+    /// Errors that can occur creating an
+    /// [`AuthN`](NearSessionNegoTypes::AuthN).
     type AuthCreateError: Debug + Display;
+    /// Errors that can occur starting session negotiations with
+    /// [`AuthN`](NearSessionNegoTypes::AuthN).
     type AuthStartError: Debug + Display + ScopedError;
+    /// Errors that can occur during session negotiations with
+    /// [`AuthN`](NearSessionNegoTypes::AuthN).
     type AuthNegoError: Debug + Display + ScopedError;
+    /// Type endpoint addresses.
     type Endpoint: Clone + Debug + Display + Eq + Hash + Sized;
+    /// Type of sessions.
     type Conn: CredentialsMut
         + Read
         + Write
@@ -130,13 +170,21 @@ pub trait NearSessionNegoTypes {
         + Sized
         + Source
         + Session<PeerAddr = Self::Endpoint>;
+    /// Type of session negotiation states.
     type ConnState;
+    /// Type of pending negotiation.
     type ConnPending;
+    /// Type of shutdown parameters.
     type ShutdownParam;
+    /// Type of pending shutdown negotiations.
     type ShutdownPending;
+    /// Type of values produced by shutdown.
     type ShutdownValue: Source;
+    /// Type of errors that can occur during shutdown negotiations.
     type ShutdownNegoError: Debug + Display + ScopedError;
+    /// Type of errors that can occur starting shutdown negotiations.
     type ShutdownStartError: Debug + Display + ScopedError;
+    /// Type of shutdown negotiators.
     type ShutdownNego: NegotiatorStart<
             Self::ShutdownValue,
             Self::Conn,
@@ -145,6 +193,7 @@ pub trait NearSessionNegoTypes {
             StartError = Self::ShutdownStartError,
             NegotiateError = Self::ShutdownNegoError
         >;
+    /// Type of channels.
     type Channel: NearChannel<
             Conn = Self::Conn,
             Endpoint = Self::Endpoint,
@@ -155,28 +204,48 @@ pub trait NearSessionNegoTypes {
             StartError = Self::SessionStartError,
             NegotiateError = Self::SessionNegoError
         >;
+    /// Type of errors that can occur starting session negotiations.
     type SessionStartError: Debug + Display + ScopedError;
+    /// Type of errors that can occur during session negotiations.
     type SessionNegoError: Debug + Display + ScopedError;
 }
 
+/// Type trait for session negotiations for both directions.
 pub trait NearDuplexNegoTypes {
+    /// Type of wrapped inbound messages.
+    ///
+    /// These will be unwrapped by message authentication.
     type Wrapper;
+    /// Type of outbound messages.
     type OutMsg;
+    /// Type of session principals.
     type Prin: Clone + Debug + Display + Eq + Hash;
+    /// Configuration object for [`Decoder`](NearSessionNegoTypes::Decoder).
     type DecoderConfig: Clone + Default;
+    /// Type of errors that can occur creating a
+    /// [`Decoder`](NearSessionNegoTypes::Decoder).
     type DecoderCreateError: Debug + Display + ScopedError;
+    /// [`Decoder`] instance for
+    /// [`Wrapper`](NearSessionNegoTypes::Wrapper) messages.
     type Decoder: Decoder<Self::Wrapper>
         + Create<
             Config = Self::DecoderConfig,
             CreateError = Self::DecoderCreateError
         >;
+    /// Configuration object for [`Encoder`](NearSessionNegoTypes::Encoder).
     type EncoderConfig: Clone + Default;
+    /// Type of errors that can occur creating a
+    /// [`Encoder`](NearSessionNegoTypes::Encoder).
     type EncoderCreateError: Debug + Display + ScopedError;
+    /// [`Encoder`] instance for
+    /// [`OutMsg`](NearSessionNegoTypes::OutMsg) messages.
     type Encoder: Encoder<Self::OutMsg>
         + Create<
             Config = Self::EncoderConfig,
             CreateError = Self::EncoderCreateError
         >;
+    /// Type of authenticated session produced by
+    /// [`AuthN`](NearSessionNegoTypes::AuthN).
     type AuthNChan: AuthNedDestruct<
             Self::Prin,
             RefCellStream<
@@ -189,10 +258,19 @@ pub trait NearDuplexNegoTypes {
                 >
             >
         >;
+    /// Type of endpoint addresses for inbound sessions.
     type InEndpoint: Clone + Debug + Display + Eq + Hash + Sized;
+    /// Type of configuration objects for
+    /// [`InAuthN`](NearDuplexNegoTypes::InAuthN).
     type InConfig;
+    /// Type of configuration objects for
+    /// [`InAuthN`](NearDuplexNegoTypes::InAuthN).
     type InAuthNConfig: Clone;
+    /// Type of pending session negotiations for
+    /// [`InAuthN`](NearDuplexNegoTypes::InAuthN).
     type InAuthNPending;
+    /// Type of inbound sessions produced by
+    /// [`InAuthN`](NearDuplexNegoTypes::InAuthN).
     type InAuthNSession: Read
         + Write
         + Session<PeerAddr = Self::InEndpoint>
@@ -210,6 +288,7 @@ pub trait NearDuplexNegoTypes {
             >,
             Self::AuthNChan
         >;
+    /// Type of session authenticators for inbound sessions.
     type InAuthN: CreateWithParam<
             bool,
             Config = Self::InAuthNConfig,
@@ -222,9 +301,16 @@ pub trait NearDuplexNegoTypes {
             StartError = Self::InAuthStartError,
             NegotiateError = Self::InAuthNegoError
         >;
+    /// Type of errors that can occur creating a
+    /// [`InAuthN`](NearDuplexNegoTypes::InAuthN).
     type InAuthCreateError: Debug + Display;
+    /// Type of errors that can occur starting session negotiations
+    /// for [`InAuthN`](NearDuplexNegoTypes::InAuthN).
     type InAuthStartError: Debug + Display + ScopedError;
+    /// Type of errors that can occur during session negotiations
+    /// for [`InAuthN`](NearDuplexNegoTypes::InAuthN).
     type InAuthNegoError: Debug + Display + ScopedError;
+    /// Type of inbound sessions.
     type InConn: CredentialsMut
         + Read
         + Write
@@ -232,13 +318,24 @@ pub trait NearDuplexNegoTypes {
         + Sized
         + Source
         + Session<PeerAddr = Self::InEndpoint>;
+    /// Type of inbound session negotiation state.
     type InConnState;
+    /// Type of inbound pending session negotiations.
     type InConnPending;
+    /// Type of shutdown parameters for inbound sessions.
     type InShutdownParam;
+    /// Type of pending shutdown negotiations for inbound sessions.
     type InShutdownPending;
+    /// Type of values produced by shutdown negotiations for inbound
+    /// sessions.
     type InShutdownValue: Source;
+    /// Type of errors that can occur during shutdown negotiations for
+    /// inbound sessions.
     type InShutdownNegoError: Debug + Display + ScopedError;
+    /// Type of errors that can occur starting shutdown negotiations
+    /// for inbound sessions.
     type InShutdownStartError: Debug + Display + ScopedError;
+    /// Type of shutdown negotiators for inbound sessions.
     type InShutdownNego: NegotiatorStart<
             Self::InShutdownValue,
             Self::InConn,
@@ -247,6 +344,7 @@ pub trait NearDuplexNegoTypes {
             StartError = Self::InShutdownStartError,
             NegotiateError = Self::InShutdownNegoError
         >;
+    /// Type of inbound channels.
     type InChannel: NearChannel<
             Conn = Self::InConn,
             Endpoint = Self::InEndpoint,
@@ -260,9 +358,14 @@ pub trait NearDuplexNegoTypes {
             Config = Self::InConfig,
             CreateError = Self::InChannelCreateError
         > + Source;
+    /// Type of errors that can occur creating
+    /// [`InChannel`](NearDuplexNegoTypes::InChannel).
     type InChannelCreateError: Debug + Display;
+    /// Type of errors that can occur starting inbound session negotiations.
     type InSessionStartError: Debug + Display + ScopedError;
+    /// Type of errors that can occur during inbound session negotiations.
     type InSessionNegoError: Debug + Display + ScopedError;
+    /// Inbound session types.
     type Inbound: NearSessionNegoTypes<
             Prin = Self::Prin,
             OutMsg = Self::OutMsg,
@@ -292,6 +395,7 @@ pub trait NearDuplexNegoTypes {
             SessionStartError = Self::InSessionStartError,
             SessionNegoError = Self::InSessionNegoError
         >;
+    /// Type of endpoint addresses for outbound sessions.
     type OutEndpoint: Clone
         + Debug
         + Display
@@ -299,8 +403,14 @@ pub trait NearDuplexNegoTypes {
         + Hash
         + Sized
         + From<Self::InEndpoint>;
+    /// Type of configuration objects for
+    /// [`OutAuthN`](NearDuplexNegoTypes::OutAuthN).
     type OutAuthNConfig: Clone;
+    /// Type of pending session negotiations for
+    /// [`OutAuthN`](NearDuplexNegoTypes::OutAuthN).
     type OutAuthNPending;
+    /// Type of inbound sessions produced by
+    /// [`OutAuthN`](NearDuplexNegoTypes::OutAuthN).
     type OutAuthNSession: Read
         + Write
         + Session<PeerAddr = Self::OutEndpoint>
@@ -318,6 +428,7 @@ pub trait NearDuplexNegoTypes {
             >,
             Self::AuthNChan
         >;
+    /// Type of session authenticators for outbound sessions.
     type OutAuthN: CreateWithParam<
             bool,
             Config = Self::OutAuthNConfig,
@@ -330,10 +441,19 @@ pub trait NearDuplexNegoTypes {
             StartError = Self::OutAuthStartError,
             NegotiateError = Self::OutAuthNegoError
         >;
+    /// Type of errors that can occur creating a
+    /// [`OutAuthN`](NearDuplexNegoTypes::OutAuthN).
     type OutAuthCreateError: Debug + Display;
+    /// Type of errors that can occur starting session negotiations
+    /// for [`OutAuthN`](NearDuplexNegoTypes::OutAuthN).
     type OutAuthStartError: Debug + Display + ScopedError;
+    /// Type of errors that can occur during session negotiations
+    /// for [`OutAuthN`](NearDuplexNegoTypes::OutAuthN).
     type OutAuthNegoError: Debug + Display + ScopedError;
+    /// Type of configuration objects for
+    /// [`OutAuthN`](NearDuplexNegoTypes::OutAuthN).
     type OutConfig: Clone;
+    /// Type of inbound sessions.
     type OutConn: CredentialsMut
         + Read
         + Write
@@ -341,13 +461,22 @@ pub trait NearDuplexNegoTypes {
         + Sized
         + Source
         + Session<PeerAddr = Self::OutEndpoint>;
+    /// Type of outbound session negotiation state.
     type OutConnState;
+    /// Type of outbound pending session negotiations.
     type OutConnPending;
+    /// Type of shutdown parameters for outbound sessions.
     type OutShutdownParam;
+    /// Type of pending shutdown negotiations for outbound sessions.
     type OutShutdownPending;
+    /// Type of values produced by shutdown negotiations for outbound
+    /// sessions.
     type OutShutdownValue: Source;
+    /// Type of errors that can occur during inbound session negotiations.
     type OutShutdownNegoError: Debug + Display + ScopedError;
+    /// Type of errors that can occur starting inbound session negotiations.
     type OutShutdownStartError: Debug + Display + ScopedError;
+    /// Type of shutdown negotiators for outbound sessions.
     type OutShutdownNego: NegotiatorStart<
             Self::OutShutdownValue,
             Self::OutConn,
@@ -356,7 +485,9 @@ pub trait NearDuplexNegoTypes {
             StartError = Self::OutShutdownStartError,
             NegotiateError = Self::OutShutdownNegoError
         >;
+    /// Type of channel parameters for outbound sessions.
     type OutParam: Clone;
+    /// Type of outbound channels.
     type OutChannel: NearConnector
         + NearChannelCreateWithEndpoint<
             Conn = Self::OutConn,
@@ -372,9 +503,14 @@ pub trait NearDuplexNegoTypes {
             StartError = Self::OutSessionStartError,
             NegotiateError = Self::OutSessionNegoError
         >;
+    /// Type of errors that can occur creating
+    /// [`OutChannel`](NearDuplexNegoTypes::OutChannel).
     type OutCreateError: Debug + Display + ScopedError;
+    /// Type of errors that can occur starting outbound session negotiations.
     type OutSessionStartError: Debug + Display + ScopedError;
+    /// Type of errors that can occur during outbound session negotiations.
     type OutSessionNegoError: Debug + Display + ScopedError;
+    /// Outbound session types.
     type Outbound: NearSessionNegoTypes<
             Prin = Self::Prin,
             OutMsg = Self::OutMsg,
@@ -406,11 +542,19 @@ pub trait NearDuplexNegoTypes {
         >;
 }
 
-/// A standard [NearDuplexNegoTypes] object, created from two
-/// [NearSessionNegoTypes] instances.
+/// A standard [`NearDuplexNegoTypes`] object, created from two
+/// [`NearSessionNegoTypes`] instances.
 ///
-/// Given the structure of [NearDuplexNegoTypes], all other instances
+/// Given the structure of [`NearDuplexNegoTypes`], all other instances
 /// should just be type aliases of this one.
+///
+/// # Type Parameters
+///
+/// - `In`: The types for the inbound direction.
+///
+/// - `Out`: The types for the outbound direction.
+///
+/// - `AuthNChan`: Type of authenticated channels.
 #[derive(Clone, Default)]
 pub struct SimpleNearDuplexNegoTypes<In, Out, AuthNChan>
 where
@@ -483,12 +627,26 @@ where
     outypes: PhantomData<Out>
 }
 
-/// A standard [NearSessionNegoTypes] object for [CompoundNearAcceptor]s.
+/// A standard [`NearSessionNegoTypes`] object for [`CompoundNearAcceptor`]s.
 ///
-/// This will construct a [NearSessionNegoTypes] implemnetation for
-/// any [SessionAuthN] satisfying the relatively simple type
-/// constraints.  All other [NearSessionNegoTypes] instances based
-/// around [CompoundNearAcceptor]s should be type aliases of this.
+/// This will construct a [`NearSessionNegoTypes`] implemnetation for
+/// any [`SessionAuthN`] satisfying the relatively simple type
+/// constraints.  All other [`NearSessionNegoTypes`] instances based
+/// around [`CompoundNearAcceptor`]s should be type aliases of this.
+///
+/// # Type Parameters
+///
+/// - `AuthN`: Type of session authenticators.
+///
+/// - `TLS`: Type of TLS configurations.
+///
+/// - `OutMsg`: Type of outbound messages.
+///
+/// - `Wrapper`: Type of wrapped inbound messages.
+///
+/// - `Enc`: Type of [`Encoder`]s.
+///
+/// - `Dec`: Type of [`Decoder`]s.
 pub struct CompoundAcceptorNegoTypes<AuthN, TLS, OutMsg, Wrapper, Enc, Dec>
 where
     Dec: Decoder<Wrapper> + Create,
@@ -509,12 +667,26 @@ where
     authn: PhantomData<AuthN>
 }
 
-/// A standard [NearSessionNegoTypes] object for [CompoundNearConnector]s.
+/// A standard [`NearSessionNegoTypes`] object for [`CompoundNearConnector`]s.
 ///
-/// This will construct a [NearSessionNegoTypes] implemnetation for
-/// any [SessionAuthN] satisfying the relatively simple type
-/// constraints.  All other [NearSessionNegoTypes] instances based
-/// around [CompoundNearConnector]s should be type aliases of this.
+/// This will construct a [`NearSessionNegoTypes`] implemnetation for
+/// any [`SessionAuthN`] satisfying the relatively simple type
+/// constraints.  All other [`NearSessionNegoTypes`] instances based
+/// around [`CompoundNearConnector`]s should be type aliases of this.
+///
+/// # Type Parameters
+///
+/// - `AuthN`: Type of session authenticators.
+///
+/// - `TLS`: Type of TLS configurations.
+///
+/// - `OutMsg`: Type of outbound messages.
+///
+/// - `Wrapper`: Type of wrapped inbound messages.
+///
+/// - `Enc`: Type of [`Encoder`]s.
+///
+/// - `Dec`: Type of [`Decoder`]s.
 #[derive(Default)]
 pub struct CompoundConnectorNegoTypes<AuthN, TLS, OutMsg, Wrapper, Enc, Dec>
 where
@@ -536,6 +708,34 @@ where
     authn: PhantomData<AuthN>
 }
 
+/// A standard [`NearSessionNegoTypes`] object for
+/// [`CompoundNearAcceptor`]s and [`CompoundNearConnector`]s.
+///
+/// This will construct a [`NearDuplexNegoTypes`] implemnetation for
+/// any [`SessionAuthN`] satisfying the relatively simple type
+/// constraints.  All other [`NearDuplexNegoTypes`] instances based
+/// around [`CompoundNearAcceptor`]s and [`CompoundNearConnector`]s
+/// should be type aliases of this.
+///
+/// # Type Parameters
+///
+/// - `InAuthN`: Type of inbound session authenticators.
+///
+/// - `OutAuthN`: Type of outbound session authenticators.
+///
+/// - `AuthNChan`: Type of authenticated channels.
+///
+/// - `InTLS`: Type of inbound TLS configurations.
+///
+/// - `OutTLS`: Type of outbound TLS configurations.
+///
+/// - `OutMsg`: Type of outbound messages.
+///
+/// - `Wrapper`: Type of wrapped inbound messages.
+///
+/// - `Enc`: Type of [`Encoder`]s.
+///
+/// - `Dec`: Type of [`Decoder`]s.
 pub type CompoundNearDuplexNegoTypes<
     InAuthN,
     OutAuthN,
@@ -552,6 +752,33 @@ pub type CompoundNearDuplexNegoTypes<
     AuthNChan
 >;
 
+/// A standard implementation of [`DatagramSelectorPollTypes`] using
+/// [`NearChannels`].
+///
+/// This will construct a [`DatagramSelectorPollTypes`] that uses
+/// [`NearChannels`] with a [`NearDuplexNegoTypes`] instance.
+///
+/// # Type Parameters
+///
+/// - `InMsg`: Type of inbound messages.
+///
+/// - `OutMsg`: Type of outbound messages.
+///
+/// - `Wrapper`: Type of wrapped inbound messages.
+///
+/// - `MsgAuth`: Type of message authenticators.
+///
+/// - `Epochs`: Type of ID generators for epochs.
+///
+/// - `Resolve`: Type of resolvers.
+///
+/// - `Msgs`: Type of message outboxes.
+///
+/// - `Recv`: Type of message receivers.
+///
+/// - `Types`: [`NearDuplexNegoTypes`] type trait instance.
+///
+/// - `Ctx`: Type of contexts.
 pub type NearChannelsDatagramSelectorPollTypes<
     InMsg,
     OutMsg,
@@ -589,6 +816,45 @@ pub type NearChannelsDatagramSelectorPollTypes<
     Ctx
 >;
 
+/// A standard implementation of [`DatagramSelectorPollTypes`] using
+/// [`compound`](crate::near::compound) [`NearChannels`].
+///
+/// This will construct a [`NearChannelsDatagramSelectorPollTypes`]
+/// that uses [`NearChannels`] with [`CompoundNearDuplexNegoTypes`].
+///
+/// # Type Parameters
+///
+/// - `InMsg`: Type of inbound messages.
+///
+/// - `OutMsg`: Type of outbound messages.
+///
+/// - `Wrapper`: Type of wrapped inbound messages.
+///
+/// - `Enc`: Type of [`Encoder`]s for outbound messages.
+///
+/// - `Dec`: Type of [`Decoder`]s for inbound messages.
+///
+/// - `AuthNChan`: Type of authenticated sessions.
+///
+/// - `InSessAuthN`: Type of inbound session authenticators.
+///
+/// - `InTLS`: Type of TLS configuration for inbound sessions.
+///
+/// - `OutSessAuthN`: Type of outbound session authenticators.
+///
+/// - `OutTLS`: Type of TLS configuration for outbound sessions.
+///
+/// - `MsgAuth`: Type of message authenticators.
+///
+/// - `Epochs`: Type of ID generators for epochs.
+///
+/// - `Resolve`: Type of resolvers.
+///
+/// - `Msgs`: Type of message outboxes.
+///
+/// - `Recv`: Type of message receivers.
+///
+/// - `Ctx`: Type of contexts.
 pub type CompoundNearChannelsDatagramSelectorPollTypes<
     InMsg,
     OutMsg,
@@ -629,6 +895,18 @@ pub type CompoundNearChannelsDatagramSelectorPollTypes<
     Ctx
 >;
 
+/// Standard implementation for datagram-based streams using
+/// [`compound`](crate::near::compound) channels.
+///
+/// # Type Parameters
+///
+/// - `InMsg`: Type of inbound messages.
+///
+/// - `OutMsg`: Type of outbound messages.
+///
+/// - `Enc`: Type of [`Encoder`]s for outbound messages.
+///
+/// - `Dec`: Type of [`Decoder`]s for inbound messages.
 pub type CompoundNearChannelsDatagramChan<InMsg, OutMsg, Enc, Dec> =
     RefCellStream<
         DatagramCodecStream<
@@ -640,6 +918,21 @@ pub type CompoundNearChannelsDatagramChan<InMsg, OutMsg, Enc, Dec> =
         >
     >;
 
+/// Standard implementation for [`BasicAuthNed`]s containing
+/// datagram-based streams using [`compound`](crate::near::compound)
+/// channels.
+///
+/// # Type Parameters
+///
+/// - `Prin`: Type of session principals.
+///
+/// - `InMsg`: Type of inbound messages.
+///
+/// - `OutMsg`: Type of outbound messages.
+///
+/// - `Enc`: Type of [`Encoder`]s for outbound messages.
+///
+/// - `Dec`: Type of [`Decoder`]s for inbound messages.
 pub type CompoundNearChannelsBasicAuthNedDatagramChan<
     Prin,
     InMsg,
@@ -651,6 +944,21 @@ pub type CompoundNearChannelsBasicAuthNedDatagramChan<
     CompoundNearChannelsDatagramChan<InMsg, OutMsg, Enc, Dec>
 >;
 
+/// Standard implementation for [`BasicAuthNed`]s containing
+/// [`LargeObjProto`](constellation_streams::large_obj::LargeObjProto)-based
+/// streams using [`compound`](crate::near::compound) channels.
+///
+/// # Type Parameters
+///
+/// - `Prin`: Type of session principals.
+///
+/// - `InMsg`: Type of inbound messages.
+///
+/// - `OutMsg`: Type of outbound messages.
+///
+/// - `Enc`: Type of [`Encoder`]s for outbound messages.
+///
+/// - `Dec`: Type of [`Decoder`]s for inbound messages.
 pub type CompoundNearChannelsBasicAuthNedLargeObjChan<Prin, Hash, HashID> =
     BasicAuthNed<
         Prin,
@@ -665,6 +973,31 @@ pub type CompoundNearChannelsBasicAuthNedLargeObjChan<Prin, Hash, HashID> =
         >
     >;
 
+/// A standard implementation of [`LargeObjSelectorPollTypes`] using
+/// [`NearChannels`].
+///
+/// This will construct a [`LargeObjSelectorPollTypes`] that uses
+/// [`NearChannels`] with a [`NearDuplexNegoTypes`].
+///
+/// # Type Parameters
+///
+/// - `InMsg`: Type of inbound messages.
+///
+/// - `OutMsg`: Type of outbound messages.
+///
+/// - `LargeObjWrapper`: Type of wrapped inbound large object protocol messages.
+///
+/// - `LargeObjMsgAuth`: Type of large object protocol message authenticators.
+///
+/// - `Epochs`: Type of ID generators for epochs.
+///
+/// - `Resolve`: Type of resolvers.
+///
+/// - `Types`: [`NearDuplexNegoTypes`] type trait instance.
+///
+/// - `LargeObjTypes`: [`LargeObjProtoTypes`] type trait instance.
+///
+/// - `Ctx`: Type of contexts.
 pub type NearChannelsLargeObjSelectorPollTypes<
     InMsg,
     OutMsg,
@@ -700,6 +1033,41 @@ pub type NearChannelsLargeObjSelectorPollTypes<
     Ctx
 >;
 
+/// A standard implementation of [`LargeObjSelectorPollTypes`] using
+/// [`compound`](crate::near::compound) [`NearChannels`].
+///
+/// This will construct a [`NearChannelsLargeObjSelectorPollTypes`] that uses
+/// [`NearChannels`] with a [`CompoundNearDuplexNegoTypes`].
+///
+/// # Type Parameters
+///
+/// - `InMsg`: Type of inbound messages.
+///
+/// - `OutMsg`: Type of outbound messages.
+///
+/// - `LargeObjWrapper`: Type of wrapped inbound large object protocol messages.
+///
+/// - `LargeObjMsgAuth`: Type of large object protocol message authenticators.
+///
+/// - `AuthNChan`: Type of authenticated sessions.
+///
+/// - `InSessAuthN`: Type of inbound session authenticators.
+///
+/// - `InTLS`: Type of TLS configuration for inbound sessions.
+///
+/// - `OutSessAuthN`: Type of outbound session authenticators.
+///
+/// - `OutTLS`: Type of TLS configuration for outbound sessions.
+///
+/// - `MsgAuth`: Type of message authenticators.
+///
+/// - `Epochs`: Type of ID generators for epochs.
+///
+/// - `Resolve`: Type of resolvers.
+///
+/// - `LargeObjTypes`: [`LargeObjProtoTypes`] type trait instance.
+///
+/// - `Ctx`: Type of contexts.
 pub type CompoundNearChannelsLargeObjSelectorPollTypes<
     InMsg,
     OutMsg,
@@ -744,6 +1112,33 @@ pub type CompoundNearChannelsLargeObjSelectorPollTypes<
     Ctx
 >;
 
+/// A standard implementation of [`DatagramDispatchTypes`] using
+/// [`NearChannels`].
+///
+/// This will construct a [`DatagramDispatchTypes`] that uses
+/// [`NearChannels`] with a [`NearDuplexNegoTypes`].
+///
+/// # Type Parameters
+///
+/// - `InMsg`: Type of inbound messages.
+///
+/// - `OutMsg`: Type of outbound messages.
+///
+/// - `Wrapper`: Type of wrapped inbound messages.
+///
+/// - `MsgAuth`: Type of message authenticators.
+///
+/// - `Epochs`: Type of ID generators for epochs.
+///
+/// - `Resolve`: Type of resolvers.
+///
+/// - `Msgs`: Type of message outboxes.
+///
+/// - `Recv`: Type of message receivers.
+///
+/// - `Types`: [`NearDuplexNegoTypes`] type trait instance.
+///
+/// - `Ctx`: Type of contexts.
 pub type NearChannelsDatagramDispatchTypes<
     InMsg,
     OutMsg,
@@ -781,6 +1176,45 @@ pub type NearChannelsDatagramDispatchTypes<
     Ctx
 >;
 
+/// A standard implementation of [`DatagramDispatchTypes`] using
+/// [`compound`](crate::near::compound) [`NearChannels`].
+///
+/// This will construct a [`NearChannelsDatagramDispatchTypes`] that
+/// uses [`NearChannels`] with a [`CompoundNearDuplexNegoTypes`].
+///
+/// # Type Parameters
+///
+/// - `InMsg`: Type of inbound messages.
+///
+/// - `OutMsg`: Type of outbound messages.
+///
+/// - `Wrapper`: Type of wrapped inbound messages.
+///
+/// - `Enc`: Type of [`Encoder`]s for outbound messages.
+///
+/// - `Dec`: Type of [`Decoder`]s for inbound messages.
+///
+/// - `AuthNChan`: Type of authenticated sessions.
+///
+/// - `InSessAuthN`: Type of inbound session authenticators.
+///
+/// - `InTLS`: Type of TLS configuration for inbound sessions.
+///
+/// - `OutSessAuthN`: Type of outbound session authenticators.
+///
+/// - `OutTLS`: Type of TLS configuration for outbound sessions.
+///
+/// - `MsgAuth`: Type of message authenticators.
+///
+/// - `Epochs`: Type of ID generators for epochs.
+///
+/// - `Resolve`: Type of resolvers.
+///
+/// - `Msgs`: Type of message outboxes.
+///
+/// - `Recv`: Type of message receivers.
+///
+/// - `Ctx`: Type of contexts.
 pub type CompoundNearChannelsDatagramDispatchTypes<
     InMsg,
     OutMsg,
@@ -821,6 +1255,31 @@ pub type CompoundNearChannelsDatagramDispatchTypes<
     Ctx
 >;
 
+/// A standard implementation of [`LargeObjDispatchTypes`] using
+/// [`NearChannels`].
+///
+/// This will construct a [`LargeObjDispatchTypes`] that uses
+/// [`NearChannels`] with a [`NearDuplexNegoTypes`].
+///
+/// # Type Parameters
+///
+/// - `InMsg`: Type of inbound messages.
+///
+/// - `OutMsg`: Type of outbound messages.
+///
+/// - `LargeObjWrapper`: Type of wrapped inbound large object protocol messages.
+///
+/// - `LargeObjMsgAuth`: Type of large object protocol message authenticators.
+///
+/// - `Epochs`: Type of ID generators for epochs.
+///
+/// - `Resolve`: Type of resolvers.
+///
+/// - `Types`: [`NearDuplexNegoTypes`] type trait instance.
+///
+/// - `LargeObjTypes`: [`LargeObjProtoTypes`] type trait instance.
+///
+/// - `Ctx`: Type of contexts.
 pub type NearChannelsLargeObjDispatchTypes<
     InMsg,
     OutMsg,
@@ -856,6 +1315,41 @@ pub type NearChannelsLargeObjDispatchTypes<
     Ctx
 >;
 
+/// A standard implementation of [`LargeObjDispatchTypes`] using
+/// [`compound`](crate::near::compound) [`NearChannels`].
+///
+/// This will construct a [`NearChannelsLargeObjDispatchTypes`] that uses
+/// [`NearChannels`] with a [`CompoundNearDuplexNegoTypes`].
+///
+/// # Type Parameters
+///
+/// - `InMsg`: Type of inbound messages.
+///
+/// - `OutMsg`: Type of outbound messages.
+///
+/// - `LargeObjWrapper`: Type of wrapped inbound large object protocol messages.
+///
+/// - `LargeObjMsgAuth`: Type of large object protocol message authenticators.
+///
+/// - `AuthNChan`: Type of authenticated sessions.
+///
+/// - `InSessAuthN`: Type of inbound session authenticators.
+///
+/// - `InTLS`: Type of TLS configuration for inbound sessions.
+///
+/// - `OutSessAuthN`: Type of outbound session authenticators.
+///
+/// - `OutTLS`: Type of TLS configuration for outbound sessions.
+///
+/// - `MsgAuth`: Type of message authenticators.
+///
+/// - `Epochs`: Type of ID generators for epochs.
+///
+/// - `Resolve`: Type of resolvers.
+///
+/// - `LargeObjTypes`: [`LargeObjProtoTypes`] type trait instance.
+///
+/// - `Ctx`: Type of contexts.
 pub type CompoundNearChannelsLargeObjDispatchTypes<
     InMsg,
     OutMsg,
@@ -900,6 +1394,33 @@ pub type CompoundNearChannelsLargeObjDispatchTypes<
     Ctx
 >;
 
+/// A standard implementation of [`DatagramMulticastPollTypes`] using
+/// [`NearChannels`].
+///
+/// This will construct a [`DatagramMulticastPollTypes`] that uses
+/// [`NearChannels`] with a [`NearDuplexNegoTypes`].
+///
+/// # Type Parameters
+///
+/// - `InMsg`: Type of inbound messages.
+///
+/// - `OutMsg`: Type of outbound messages.
+///
+/// - `Wrapper`: Type of wrapped inbound messages.
+///
+/// - `MsgAuth`: Type of message authenticators.
+///
+/// - `Epochs`: Type of ID generators for epochs.
+///
+/// - `Resolve`: Type of resolvers.
+///
+/// - `Msgs`: Type of message outboxes.
+///
+/// - `Recv`: Type of message receivers.
+///
+/// - `Types`: [`NearDuplexNegoTypes`] type trait instance.
+///
+/// - `Ctx`: Type of contexts.
 pub type NearChannelsDatagramMulticastPollTypes<
     InMsg,
     OutMsg,
@@ -937,6 +1458,47 @@ pub type NearChannelsDatagramMulticastPollTypes<
     Ctx
 >;
 
+/// A standard implementation of [`DatagramMulticastPollTypes`] using
+/// [`compound`](crate::near::compound) [`NearChannels`].
+///
+/// This will construct a [`NearChannelsDatagramMulticastPollTypes`]
+/// that uses [`NearChannels`] with a [`CompoundNearDuplexNegoTypes`].
+///
+/// # Type Parameters
+///
+/// - `InMsg`: Type of inbound messages.
+///
+/// - `OutMsg`: Type of outbound messages.
+///
+/// - `Wrapper`: Type of wrapped inbound messages.
+///
+/// - `Enc`: Type of [`Encoder`]s for outbound messages.
+///
+/// - `Dec`: Type of [`Decoder`]s for inbound messages.
+///
+/// - `AuthNChan`: Type of authenticated sessions.
+///
+/// - `InSessAuthN`: Type of inbound session authenticators.
+///
+/// - `InTLS`: Type of TLS configuration for inbound sessions.
+///
+/// - `OutSessAuthN`: Type of outbound session authenticators.
+///
+/// - `OutTLS`: Type of TLS configuration for outbound sessions.
+///
+/// - `MsgAuth`: Type of message authenticators.
+///
+/// - `Epochs`: Type of ID generators for epochs.
+///
+/// - `Resolve`: Type of resolvers.
+///
+/// - `Msgs`: Type of message outboxes.
+///
+/// - `Recv`: Type of message receivers.
+///
+/// - `Types`: [`NearDuplexNegoTypes`] type trait instance.
+///
+/// - `Ctx`: Type of contexts.
 pub type CompoundNearChannelsDatagramMulticastPollTypes<
     InMsg,
     OutMsg,
@@ -977,6 +1539,31 @@ pub type CompoundNearChannelsDatagramMulticastPollTypes<
     Ctx
 >;
 
+/// A standard implementation of [`LargeObjMulticastPollTypes`] using
+/// [`NearChannels`].
+///
+/// This will construct a [`LargeObjMulticastPollTypes`] that uses
+/// [`NearChannels`] with a [`NearDuplexNegoTypes`].
+///
+/// # Type Parameters
+///
+/// - `InMsg`: Type of inbound messages.
+///
+/// - `OutMsg`: Type of outbound messages.
+///
+/// - `LargeObjWrapper`: Type of wrapped inbound large object protocol messages.
+///
+/// - `LargeObjMsgAuth`: Type of large object protocol message authenticators.
+///
+/// - `Epochs`: Type of ID generators for epochs.
+///
+/// - `Resolve`: Type of resolvers.
+///
+/// - `Types`: [`NearDuplexNegoTypes`] type trait instance.
+///
+/// - `LargeObjTypes`: [`LargeObjProtoTypes`] type trait instance.
+///
+/// - `Ctx`: Type of contexts.
 pub type NearChannelsLargeObjMulticastPollTypes<
     InMsg,
     OutMsg,
@@ -1012,6 +1599,42 @@ pub type NearChannelsLargeObjMulticastPollTypes<
     Ctx
 >;
 
+/// A standard implementation of
+/// [`NearChannelsLargeObjMulticastPollTypes`] using
+/// [`compound`](crate::near::compound) [`NearChannels`].
+///
+/// This will construct a [`NearChannelsLargeObjMulticastPollTypes`] that uses
+/// [`NearChannels`] with a [`CompoundNearDuplexNegoTypes`].
+///
+/// # Type Parameters
+///
+/// - `InMsg`: Type of inbound messages.
+///
+/// - `OutMsg`: Type of outbound messages.
+///
+/// - `LargeObjWrapper`: Type of wrapped inbound large object protocol messages.
+///
+/// - `LargeObjMsgAuth`: Type of large object protocol message authenticators.
+///
+/// - `AuthNChan`: Type of authenticated sessions.
+///
+/// - `InSessAuthN`: Type of inbound session authenticators.
+///
+/// - `InTLS`: Type of TLS configuration for inbound sessions.
+///
+/// - `OutSessAuthN`: Type of outbound session authenticators.
+///
+/// - `OutTLS`: Type of TLS configuration for outbound sessions.
+///
+/// - `MsgAuth`: Type of message authenticators.
+///
+/// - `Epochs`: Type of ID generators for epochs.
+///
+/// - `Resolve`: Type of resolvers.
+///
+/// - `LargeObjTypes`: [`LargeObjProtoTypes`] type trait instance.
+///
+/// - `Ctx`: Type of contexts.
 pub type CompoundNearChannelsLargeObjMulticastPollTypes<
     InMsg,
     OutMsg,

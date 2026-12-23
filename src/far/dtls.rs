@@ -16,14 +16,12 @@
 // License along with this program.  If not, see
 // <https://www.gnu.org/licenses/>.
 
-//! Far-link channels over Datagram Transport-Layer Security (DTLS)
+//! Far channels over Datagram Transport-Layer Security (DTLS)
 //! sessions.
 //!
-//! This module provides a [FarChannel] implementation over DTLS
-//! sessions.  DTLS session negotiation occurs when a [Flow] is set up
-//! using [borrowed_flows](FarChannelBorrowFlows::borrowed_flows) or
-//! [owned_flows](FarChannelOwnedFlows::owned_flows).
-//!
+//! This module provides a [`FarChannel`] implementation over DTLS
+//! sessions.  DTLS session negotiation is managed by
+//! [`DTLSInboundNegotiator`] and [`DTLSOutboundNegotiator`].
 //! Communications over the resulting channel will then be protected
 //! and authenticated.
 
@@ -83,20 +81,20 @@ use crate::resolve::cache::NSNameCachesCtx;
 use crate::tls::DTLSShutdownNegotiator;
 use crate::tls::TLSStartError;
 
-/// A far-link channel that negotiates Datagram Transport-Layer
+/// A far channel that negotiates Datagram Transport-Layer
 /// Security sessions for individual flows.
 ///
-/// This is a [FarChannel] instance that builds on a lower-level
+/// This is a [`FarChannel`] instance that builds on a lower-level
 /// `FarChannel` instance, and negotiates DTLS sessions when
-/// individual [Flow]s are established.  Communications over the
+/// individual [`Session`]s are established.  Communications over the
 /// resulting channel will then be protected.  Client authentication
 /// is hardwired to enabled, so the connection will also be
 /// authenticated.
 ///
-/// Typically, a [UDPFarChannel](crate::far::udp::UDPFarChannel) will
+/// Typically, a [`UDPFarChannel`](crate::far::udp::UDPFarChannel) will
 /// be used as the underlying channel; however, this is not required.
 /// It is possible, for example, to use a
-/// [UnixFarChannel](crate::far::unix::UnixFarChannel) (though this is
+/// [`UnixFarChannel`](crate::far::unix::UnixFarChannel) (though this is
 /// typically only useful for testing purposes).  It is even possible
 /// to use another `DTLSFarChannel` to set up double-layer DTLS
 /// sessions.
@@ -104,19 +102,19 @@ use crate::tls::TLSStartError;
 /// # Usage
 ///
 /// The primary use of a `DTLSFarChannel` takes place through its
-/// [FarChannel] instance.
+/// [`FarChannel`] instance.
 ///
 /// ## Configuration and Creation
 ///
 /// A `DTLSFarChannel` is created using the
-/// [create](FarChannelCreate::new) function from its [FarChannel]
-/// instance.  This function takes a [DTLSFarChannelConfig] as its
+/// [`create`](FarChannelCreate::create) function from its [`FarChannel`]
+/// instance.  This function takes a [`DTLSFarChannelConfig`] as its
 /// principal argument, which supplies all configuration information.
 ///
 /// ### Example
 ///
 /// The following example shows how to create a `DTLSFarChannel`,
-/// using a [UDPFarChannel](crate::far::udp::UDPFarChannel) as
+/// using a [`UDPFarChannel`](crate::far::udp::UDPFarChannel) as
 /// the underlying channel.
 ///
 /// ```
@@ -154,16 +152,13 @@ pub struct DTLSFarChannel<Channel> {
     shutdown_retry: Retry
 }
 
-/// The [Flow] instance for DTLS sessions.
-///
-/// This has a [Drop] instance that will attempt to shut down the
-/// session when dropped.
+/// The [`Session`] instance for DTLS sessions.
 pub struct DTLSFlow<Flow: Session + Read + Write> {
     /// The underlying SSL stream.
     ssl: SslStream<Flow>
 }
 
-/// [Negotiator] for inbound sessions for [DTLSFarChannel].
+/// [`Negotiator`] for inbound sessions for [`DTLSFarChannel`].
 #[derive(Clone)]
 pub struct DTLSInboundNegotiator<Inner> {
     /// The TLS configuration.
@@ -172,7 +167,7 @@ pub struct DTLSInboundNegotiator<Inner> {
     inner: Inner
 }
 
-/// [Negotiator] state for outbound sessions for [DTLSFarChannel].
+/// [`Negotiator`] for outbound sessions for [`DTLSFarChannel`].
 #[derive(Clone)]
 pub struct DTLSOutboundNegotiator<Inner> {
     /// The TLS configuration.
@@ -181,19 +176,19 @@ pub struct DTLSOutboundNegotiator<Inner> {
     inner: Inner
 }
 
-/// [Negotiator] state for inbound sessions for [DTLSFarChannel].
+/// [`Negotiator`] state for inbound sessions for [`DTLSFarChannel`].
 #[derive(Clone)]
 pub struct DTLSInboundNegotiatorState<Inner> {
-    /// The [SslAcceptor] to use for DTLS negotiations.
+    /// The [`SslAcceptor`] to use for DTLS negotiations.
     acceptor: SslAcceptor,
     /// Negotiator for the underlying flow.
     inner: Inner
 }
 
-/// [Negotiator] state for outbound sessions for [DTLSFarChannel].
+/// [`Negotiator`] state for outbound sessions for [`DTLSFarChannel`].
 #[derive(Clone)]
 pub struct DTLSOutboundNegotiatorState<Inner> {
-    /// The [SslConnector] to use for DTLS negotiations.
+    /// The [`SslConnector`] to use for DTLS negotiations.
     connector: SslConnector,
     /// Negotiator for the underlying flow.
     inner: Inner,
@@ -201,23 +196,35 @@ pub struct DTLSOutboundNegotiatorState<Inner> {
     domain: String
 }
 
+/// Pending negotiation state for inbound DTLS negotiations.
 pub enum DTLSInboundNegoPending<Conn, Inner> {
+    /// Pending negotiations on the lower-level channel.
     Inner {
+        /// The [`SslAcceptor`] to use for DTLS negotiations.
         acceptor: SslAcceptor,
+        /// The lower-level channel's negotiation state.
         pending: Inner
     },
+    /// Pending DTLS negotiation.
     DTLS {
+        /// The pending DTLS negotiation state.
         pending: MidHandshakeSslStream<Conn>
     }
 }
 
+/// Pending negotiation state for inbound DTLS negotiations.
 pub enum DTLSOutboundNegoPending<Conn, Inner> {
     Inner {
+        /// The [`SslConnector`] to use for DTLS negotiations.
         connector: SslConnector,
+        /// The lower-level channel's negotiation state.
         pending: Inner,
+        /// The domain against which to verify.
         domain: String
     },
+    /// Pending DTLS negotiation.
     DTLS {
+        /// The pending DTLS negotiation state.
         pending: MidHandshakeSslStream<Conn>
     }
 }
@@ -253,9 +260,13 @@ pub enum DTLSNegotiateError<Inner> {
     NoName
 }
 
+/// Errors that can occur during outbound DTLS negotiations.
 #[derive(Debug)]
 pub enum DTLSOutboundNegoError<Inner> {
+    /// Error occurred during lower-level channel negotiations.
     Inner {
+        /// The error that occurred during lower-level channel
+        /// negotiations.
         err: Inner
     },
     /// Error loading TLS configuration.
@@ -268,9 +279,13 @@ pub enum DTLSOutboundNegoError<Inner> {
     NoName
 }
 
+/// Errors that can occur during inbound DTLS negotiations.
 #[derive(Debug)]
 pub enum DTLSInboundNegoError<Inner> {
+    /// Error occurred during lower-level channel negotiations.
     Inner {
+        /// The error that occurred during lower-level channel
+        /// negotiations.
         err: Inner
     },
     /// Error loading TLS configuration.

@@ -16,13 +16,12 @@
 // License along with this program.  If not, see
 // <https://www.gnu.org/licenses/>.
 
-//! Near-link channels over TCP sockets.
+//! Near channels over TCP sockets.
 //!
-//! This module provides a [NearChannel] and
-//! [NearConnector](crate::near::NearConnector) implementation over
-//! TCP sockets.  [TCPNearAcceptor]s can be used to listen on a TCP
-//! port.  [TCPResolvingNearConnector]s can be used to connect to remote TCP
-//! ports.
+//! This module provides a [`NearChannel`] and [`NearConnector`]
+//! implementation over TCP sockets.  [`TCPNearAcceptor`]s can be used
+//! to listen on a TCP port.  [`TCPResolvingNearConnector`]s can be used
+//! to connect to remote TCP ports.
 //!
 //! Note that connections established in this way are neither
 //! authenticated nor secure inherently.
@@ -73,9 +72,9 @@ use crate::near::NearChannelCreateWithEndpoint;
 use crate::near::NearConnector;
 use crate::resolve::cache::NSNameCachesCtx;
 
-/// Server side of a TCP socket near-link channel.
+/// Server side of a TCP socket near channel.
 ///
-/// This is a [NearChannel] instance that listens for connections on a
+/// This is a [`NearChannel`] instance that listens for connections on a
 /// TCP socket.  Communications over this channel are unauthenticated
 /// and unprotected, unless another layer is used to secure the
 /// channel.
@@ -83,14 +82,15 @@ use crate::resolve::cache::NSNameCachesCtx;
 /// # Usage
 ///
 /// The primary usage of `TCPNearAcceptor` takes place through its
-/// [NearChannel] instance.
+/// [`NearChannel`] instance.
 ///
 /// ## Configuration and Creation
 ///
-/// A `TCPNearAcceptor` is created using the [new](NearChannelCreate::new)
-/// function from its [NearChannel] instance.  This function takes a
-/// [TCPNearAcceptorConfig] as its principal argument, which supplies
-/// all configuration unformation.
+/// A `TCPNearAcceptor` is created using the
+/// [`create`](NearChannelCreate::create) function from its
+/// [`NearChannel`] instance.  This function takes a
+/// [`TCPNearAcceptorConfig`] as its principal argument, which
+/// supplies all configuration unformation.
 ///
 /// ### Example
 ///
@@ -111,34 +111,36 @@ use crate::resolve::cache::NSNameCachesCtx;
 ///
 /// ## Accepting Connections
 ///
-/// Once a `TCPNearAcceptor` has been created, connections can be accepted
-/// using the [take_connection](NearChannel::take_connection)
-/// function.
+/// Once a `TCPNearAcceptor` has been created, connections can be
+/// accepted using the [`start`](NearChannel::start) function,
+/// followed by the [`negotiate`](Negotiator::negotiate) function.
+/// Negotiations should succeed immediately.
 pub struct TCPNearAcceptor {
     unsafe_allow_ip_addr_creds: bool,
     /// The listener used to accept connections.
     listener: TcpListener
 }
 
-/// Client side of a TCP socket near-link channel.
+/// Client side of a TCP socket near channel, which does name
+/// resolution.
 ///
-/// This is a [NearChannel] and
-/// [NearConnector](crate::near::NearConnector) instance that attempts
-/// to connect to establish a TCP connection to a given address and
-/// port.
+/// This is a [`NearChannel`] and [`NearConnector`] instance that
+/// attempts to connect to establish a TCP connection to a given
+/// address and port.  This variant does name resolution, and can take
+/// a full [`IPEndpoint`] as its address.
 ///
 /// # Usage
 ///
 /// The primary use of a `TCPResolvingNearConnector` takes place through its
-/// [NearChannel] and [NearConnector](crate::near::NearConnector) instances.
+/// [`NearChannel`] and [`NearConnector`] instances.
 ///
 /// ## Configuration and Creation
 ///
 /// A `TCPResolvingNearConnector` is created using the
-/// [new](NearChannelCreate::new) function from its [NearChannel]
-/// instance.  This function takes a [TCPResolvingNearConnectorConfig]
-/// as its principal argument, which supplies all configuration
-/// unformation.
+/// [`create_with_endpoint`](NearChannelCreateWithEndpoint::create_with_endpoint)
+/// function from its [`NearChannel`] instance.  This function takes a
+/// [`TCPNearConnectorPartialConfig`] as its principal argument,
+/// which supplies all configuration unformation.
 ///
 /// ### Example
 ///
@@ -159,13 +161,11 @@ pub struct TCPNearAcceptor {
 ///
 /// ## Establishing Connections
 ///
-/// Once a `TCPResolvingNearConnector` has been created, connections can be
-/// established using the
-/// [take_connection](NearChannel::take_connection) or
-/// [connection](crate::near::NearConnector::connection) functions.  These will
-/// block until a connection has been successfully established.  Note
-/// that depending on the circumstances, this may involve many retries
-/// and/or name resolutions.
+/// Once a `TCPNearResolvingConnector` has been created, connections can be
+/// established using the [`start`](NearChannel::start) function,
+/// followed by the [`negotiate`](Negotiator::negotiate)
+/// function. Note that depending on the circumstances, this may
+/// involve many retries and/or name resolutions.
 pub struct TCPResolvingNearConnector {
     unsafe_allow_ip_addr_creds: bool,
     addrs: AddrMultiplexer<Repeat<()>>,
@@ -175,13 +175,59 @@ pub struct TCPResolvingNearConnector {
     retry: Retry
 }
 
+/// Client side of a TCP socket near channel.
+///
+/// This is a [`NearChannel`] and [`NearConnector`] instance that
+/// attempts to connect to establish a TCP connection to a given
+/// address and port.  This variant does name resolution, and can take
+/// a full [`IPEndpoint`] as its address.
+///
+/// # Usage
+///
+/// The primary use of a `TCPResolvingNearConnector` takes place through its
+/// [`NearChannel`] and [`NearConnector`] instances.
+///
+/// ## Configuration and Creation
+///
+/// A `TCPNearConnector` is created using the
+/// [`create_with_endpoint`](NearChannelCreateWithEndpoint::create_with_endpoint)
+/// function from its [`NearChannel`] instance.  This function takes a
+/// [`TCPNearConnectorPartialConfig`] as its principal argument,
+/// which supplies all configuration unformation.
+///
+/// ### Example
+///
+/// The following example shows how to create a `TCPNearConnector`.
+///
+/// ```
+/// # use std::net::SocketAddr;
+/// # use constellation_channels::near::NearChannelCreateWithEndpoint;
+/// # use constellation_channels::near::tcp::TCPNearConnector;
+/// # use constellation_channels::resolve::cache::SharedNSNameCaches;
+/// #
+/// const CONFIG: &'static str = concat!("");
+/// let addr = "10.10.10.10:1337".parse().unwrap();
+/// let accept_config = yaml_serde::from_str(CONFIG).unwrap();
+/// let mut nscaches = SharedNSNameCaches::new();
+///
+/// let connector = TCPNearConnector::create_with_endpoint(&mut nscaches,
+///                                                        accept_config,
+///                                                        addr,
+///                                                        ()).unwrap();
+/// ```
+///
+/// ## Establishing Connections
+///
+/// Once a `TCPNearConnector` has been created, connections can be
+/// established using the [`start`](NearChannel::start) function,
+/// followed by the [`negotiate`](Negotiator::negotiate) function.
 pub struct TCPNearConnector {
     unsafe_allow_ip_addr_creds: bool,
     endpoint: SocketAddr
 }
 
-/// Errors that can occur when converting a [TCPResolvingNearConnectorConfig]
-/// to [TCPResolvingNearConnectorParams].
+/// Errors that can occur when converting a [`TCPResolvingNearConnectorConfig`]
+/// to [`TCPResolvingNearConnectorParams`].
 #[doc(hidden)]
 #[derive(Clone, Debug)]
 pub enum TCPResolvingNearConnectorError {
@@ -189,10 +235,15 @@ pub enum TCPResolvingNearConnectorError {
     Addrs(AddrsCreateError)
 }
 
+/// Errors that can occur establishing a TCP session.
 #[doc(hidden)]
 #[derive(Debug)]
 pub struct TCPConnectError;
 
+/// A TCP session.
+///
+/// This provides a [`Read`] and [`Write`] instance (among other
+/// traits).
 #[derive(Debug)]
 pub struct TCPStream {
     unsafe_allow_ip_addr_creds: bool,

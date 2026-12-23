@@ -16,6 +16,8 @@
 // License along with this program.  If not, see
 // <https://www.gnu.org/licenses/>.
 
+//! Common utilities for implementing TLS and DTLS channels.
+
 use std::fmt::Display;
 use std::fmt::Formatter;
 use std::io::Read;
@@ -44,20 +46,25 @@ use openssl::ssl::ErrorCode;
 use openssl::ssl::ShutdownResult;
 use openssl::ssl::SslStream;
 
+/// Common implementation of an [`openssl`]-based SSL stream.
+///
+/// # Type Parameters
+///
+/// - `S`: Type of inner streams.
 #[derive(Debug)]
 pub struct SSLStream<S> {
     ssl: SslStream<S>
 }
 
+/// Newtype wrapper of [`TLSShutdownNegotiator`] for DTLS sessions.
 pub struct DTLSShutdownNegotiator<Stream, Inner> {
     tls: TLSShutdownNegotiator<Stream, Inner, ()>
 }
 
-/// [Negotiator] state for shutting down sessions for
-/// [TLSNearChannel].
+/// [`Negotiator`] for shutting down TLS sessions.
 #[derive(Clone)]
-pub struct TLSShutdownNegotiator<Stream, Inner, Value> {
-    stream: PhantomData<Stream>,
+pub struct TLSShutdownNegotiator<Chan, Inner, Value> {
+    stream: PhantomData<Chan>,
     value: PhantomData<Value>,
     /// Total maximum duration.
     timeout: Duration,
@@ -68,7 +75,7 @@ pub struct TLSShutdownNegotiator<Stream, Inner, Value> {
     _inner: Inner
 }
 
-/// [Negotiator] state for shutting down sessions for [TLSNearChannel].
+/// [`Negotiator`] state for shutting down TLS sessions.
 pub struct TLSShutdownNegotiatorState<Stream, Inner>
 where
     Stream: Session + Read + Write {
@@ -77,6 +84,10 @@ where
     ssl: SslStream<Stream>
 }
 
+/// Pending negotiation for [`TLSShutdownNegotiator`].
+///
+/// This is presently flawed, because [`openssl`] provides no way to
+/// obtain the inner stream.
 pub enum TLSShutdownNegoPending<Stream, InnerState>
 where
     Stream: Session + Read + Write {
@@ -126,6 +137,15 @@ where
     Stream: Credentials + Session + Read + Write,
     Inner: Negotiator<Value>
 {
+    /// Create a `TLSShutdownNegotiator`.
+    ///
+    /// # Parameters
+    ///
+    /// - `inner`: The inner session.
+    ///
+    /// - `retry`: The [`Retry`] configuration for shutdown negotiators.
+    ///
+    /// - `timeout`: The maximum time for shutdown negotiatiors.
     #[inline]
     pub fn new(
         inner: Inner,
@@ -376,6 +396,15 @@ where
     Stream: Credentials + Session + Read + Write,
     Inner: Negotiator<()>
 {
+    /// Create a `DTLSShutdownNegotiator`.
+    ///
+    /// # Parameters
+    ///
+    /// - `inner`: The inner session.
+    ///
+    /// - `retry`: The [`Retry`] configuration for shutdown negotiators.
+    ///
+    /// - `timeout`: The maximum time for shutdown negotiatiors.
     #[inline]
     pub fn new(
         inner: Inner,

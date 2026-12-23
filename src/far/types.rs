@@ -16,6 +16,13 @@
 // License along with this program.  If not, see
 // <https://www.gnu.org/licenses/>.
 
+//! Type-traits for far channels.
+//!
+//! This module defines a number of type traits for dealing with the
+//! large number of type parameters and complex relationships that
+//! occur between them in the [`channels`](crate::far::channels)
+//! types.
+
 use std::convert::Infallible;
 use std::convert::TryFrom;
 use std::fmt::Debug;
@@ -108,33 +115,66 @@ use crate::far::compound::CompoundShutdownNegotiator;
 use crate::far::compound::CompoundShutdownNegotiatorPending;
 use crate::far::flows::BufferedFlow;
 
+/// Types relevant to session authentication and shutdown for
+/// [`FarChannelsTypes`].
+///
+/// # Type Parameters
+///
+/// - `Flow`: Type of flows.
 pub trait FlowAuthNShutdownTypes<Flow>
 where
     Flow: Session + Read + Write {
+    /// Type of wrapped inbound messages unrapped by message
+    /// authentication.
     type Wrapper;
+    /// Type of outbound messages.
     type OutMsg;
+    /// Configuration object for
+    /// [`Decoder`](FlowAuthNShutdownTypes::Decoder).
     type DecoderConfig: Clone + Default;
+    /// Type of errors that can occur creating a
+    /// [`Decoder`](FlowAuthNShutdownTypes::Decoder).
     type DecoderCreateError: Debug + Display + ScopedError;
+    /// [`Decoder`] instance for
+    /// [`Wrapper`](FlowAuthNShutdownTypes::Wrapper) messages.
     type Decoder: Decoder<Self::Wrapper>
         + Create<
             Config = Self::DecoderConfig,
             CreateError = Self::DecoderCreateError
         >;
+    /// Configuration object for
+    /// [`Encoder`](FlowAuthNShutdownTypes::Encoder).
     type EncoderConfig: Clone + Default;
+    /// Type of errors that can occur creating a
+    /// [`Encoder`](FlowAuthNShutdownTypes::Encoder).
     type EncoderCreateError: Debug + Display + ScopedError;
+    /// [`Encoder`] instance for
+    /// [`OutMsg`](FlowAuthNShutdownTypes::OutMsg) messages.
     type Encoder: Encoder<Self::OutMsg>
         + Create<
             Config = Self::EncoderConfig,
             CreateError = Self::EncoderCreateError
         >;
+    /// Configuration object for
+    /// [`AuthN`](FlowAuthNShutdownTypes::AuthN).
     type AuthConfig: Clone;
+    /// Type of session principals negotiated by
+    /// [`AuthN`](FlowAuthNShutdownTypes::AuthN).
     type Prin: Display;
+    /// Type of socket addresses.
     type SockAddr: Clone
         + Display
         + TryFrom<Self::LocalAddr, Error = Self::ConvertError>;
+    /// Type of errors that can occur converting a
+    /// [`LocalAddr`](FlowAuthNShutdownTypes::LocalAddr) to a
+    /// [`SockAddr`](FlowAuthNShutdownTypes::SockAddr).
     type ConvertError: Debug + Display;
+    /// Type of local addresses.
     type LocalAddr: Clone + Display + From<Self::SockAddr>;
+    /// Type of counterparty addresses.
     type PeerAddr: Clone + Debug + Display + Eq + Hash;
+    /// Type of authenticated sessions produced by
+    /// [`AuthN`](FlowAuthNShutdownTypes::AuthN).
     type AuthNSession: Read
         + Write
         + AuthNedMap<
@@ -151,6 +191,9 @@ where
             >,
             Self::AuthNChan
         > + Session<PeerAddr = Self::PeerAddr, LocalAddr = Self::LocalAddr>;
+    /// Type of authenticated channels.
+    ///
+    /// These can be produced using an [`AuthNedMap`] instance.
     type AuthNChan: AuthNedDestruct<
             Self::Prin,
             RefCellStream<
@@ -163,10 +206,19 @@ where
                 >
             >
         >;
+    /// Type of pending authentication negotiations for
+    /// [`AuthN`](FlowAuthNShutdownTypes::AuthN).
     type AuthPending;
+    /// Type of errors that can occur creating a
+    /// [`AuthN`](FlowAuthNShutdownTypes::AuthN).
     type AuthCreateError: Debug + Display;
+    /// Type of errors that can occur starting authentication
+    /// negotiations with [`AuthN`](FlowAuthNShutdownTypes::AuthN).
     type AuthStartError: Debug + Display + ScopedError;
+    /// Type of errors that can occur during authentication
+    /// negotiations with [`AuthN`](FlowAuthNShutdownTypes::AuthN).
     type AuthNegoError: Debug + Display + ScopedError;
+    /// Type of session authenticators.
     type AuthN: SessionAuthN<
             Flow,
             Param = (),
@@ -179,10 +231,19 @@ where
             Config = Self::AuthConfig,
             CreateError = Self::AuthCreateError
         >;
+    /// Type of parameters to
+    /// [`ShutdownNego`](FlowAuthNShutdownTypes::ShutdownNego).
     type ShutdownParam: Clone + Default;
+    /// Type of pending shutdown negotiations with
+    /// [`ShutdownNego`](FlowAuthNShutdownTypes::ShutdownNego).
     type ShutdownPending;
+    /// Type of errors that can occur starting shutdown negotiations with
+    /// [`ShutdownNego`](FlowAuthNShutdownTypes::ShutdownNego).
     type ShutdownStartError: Debug + Display + ScopedError;
+    /// Type of errors that can occur during shutdown negotiations with
+    /// [`ShutdownNego`](FlowAuthNShutdownTypes::ShutdownNego).
     type ShutdownNegoError: Debug + Display + ScopedError;
+    /// Type of [`Negotiator`] for shutdown negotiations.
     type ShutdownNego: NegotiatorStart<
             (),
             Flow,
@@ -193,25 +254,44 @@ where
         >;
 }
 
+/// Types relevant to session negotiation for [`FarChannelsTypes`].
+///
+/// # Type Parameters
+///
+/// - `Flow`: Type of flows.
 pub trait FlowsEntryTypes<Flow>: FlowAuthNShutdownTypes<Flow> + Sized
 where
     Flow: Session + Read + Write {
+    /// Type of channel parameters.
     type ChannelParam: Clone
         + Display
         + Eq
         + Hash
         + ChannelParam<Self::PeerAddr>;
+    /// Type of low-level sockets.
     type Sock: Source + Socket<Addr = Self::SockAddr> + Sender + Receiver;
+    /// Base [`DatagramXfrm`] instance.
     type Xfrm: DatagramXfrm<
             LocalAddr = Self::LocalAddr,
             PeerAddr = Self::PeerAddr,
             Error = Self::XfrmError
         >;
+    /// Type of datagram transform errors that can occur with
+    /// [`Xfrm`](FlowsEntryTypes::Xfrm).
     type XfrmError: Debug + Display + ScopedError;
+    /// Type of parameters for
+    /// [`OutboundNego`](FlowsEntryTypes::OutboundNego).
     type OutParam;
+    /// Type of pending negotiations for
+    /// [`OutboundNego`](FlowsEntryTypes::OutboundNego).
     type OutPending;
+    /// Type of errors that can occur starting negotiations for
+    /// [`OutboundNego`](FlowsEntryTypes::OutboundNego).
     type OutStartError: Debug + Display + ScopedError;
+    /// Type of errors that can occur during negotiations for
+    /// [`OutboundNego`](FlowsEntryTypes::OutboundNego).
     type OutNegoError: Debug + Display + ScopedError;
+    /// [`Negotiator`] instance for outbound sessions.
     type OutboundNego: Negotiator<Flow, NegotiateError = Self::OutNegoError>
         + NegotiatorStart<
             Flow,
@@ -220,10 +300,19 @@ where
             Pending = Self::OutPending,
             StartError = Self::OutStartError
         >;
+    /// Type of parameters for
+    /// [`InboundNego`](FlowsEntryTypes::InboundNego).
     type InParam;
+    /// Type of pending negotiations for
+    /// [`InboundNego`](FlowsEntryTypes::InboundNego).
     type InPending;
+    /// Type of errors that can occur starting negotiations for
+    /// [`InboundNego`](FlowsEntryTypes::InboundNego).
     type InStartError: Debug + Display + ScopedError;
+    /// Type of errors that can occur during negotiations for
+    /// [`InboundNego`](FlowsEntryTypes::InboundNego).
     type InNegoError: Debug + Display + ScopedError;
+    /// [`Negotiator`] instance for inbound sessions.
     type InboundNego: Negotiator<Flow, NegotiateError = Self::InNegoError>
         + NegotiatorStart<
             Flow,
@@ -234,37 +323,71 @@ where
         >;
 }
 
+/// Type trait for [`FarChannels`].
 pub trait FarChannelsTypes: FlowsEntryTypes<Self::Flow> {
+    /// Type of configuration objects for
+    /// [`Channel`](FarChannelsTypes::Channel).
     type Config;
+    /// Type of errors that can occur creating a
+    /// [`Channel`](FarChannelsTypes::Channel)
     type CreateError: Debug + Display + ScopedError;
+    /// Type of parameters for
+    /// [`InnerXfrm`](FarChannelsTypes::InnerXfrm).
     type InnerXfrmCreateParam: Clone + Default;
+    /// Type of innermost datagram transform.
     type InnerXfrm: DatagramXfrmCreate<
             Addr = Self::ChannelParam,
             CreateParam = Self::InnerXfrmCreateParam,
             Error = Self::InnerXfrmError
         >;
+    /// Type of errors that can occur during datagram tranformation with
+    /// [`InnerXfrm`](FarChannelsTypes::InnerXfrm).
     type InnerXfrmError: Debug + Display + ScopedError;
+    /// Type of errors that can occur resolving channel parameters.
     type ResolverError: Debug + Display + ScopedError;
+    /// Type of errors that can occur during channel acquisition with
+    /// [`Acquired`](FarChannelsTypes::Acquired).
     type WrapError: Debug + Display + ScopedError;
+    /// Type of acquired values for
+    /// [`Channel`](FarChannelsTypes::Channel).
     type Acquired: FarChannelAcquired<WrapError = Self::WrapError>
         + FarChannelAcquiredResolve<
             Resolved = Self::ChannelParam,
             ResolverError = Self::ResolverError
         >;
+    /// Type of flows for [`Channel`](FarChannelsTypes::Channel).
     type Flow: Session<LocalAddr = Self::LocalAddr, PeerAddr = Self::PeerAddr>
         + Read
         + Write;
+    /// Type of pending acquisition negotiations.
     type AcquirePending;
+    /// Type of pending shutdown negotiations for acquired values.
     type AcquireShutdownPending;
+    /// Type of errors that can occur starting acquisition negotiations.
     type AcquireError: Debug + Display + ScopedError;
+    /// Type of errors that can occur during acquisition negotiations.
     type AcquireNegoError: Debug + Display + ScopedError;
+    /// Type of errors that can occur starting acquired value shutdown
+    /// negotiations.
     type AcquireShutdownError: Debug + Display + ScopedError;
+    /// Type of errors that can occur during acquired value shutdown
+    /// negotiations.
     type AcquireShutdownNegoError: Debug + Display + ScopedError;
+    /// Type of errors that can occur creating
+    /// [`InboundNego`](FlowsEntryTypes::InboundNego)s.
     type InboundNegoCreateError: Debug + Display + ScopedError;
+    /// Type of errors that can occur creating
+    /// [`OutboundNego`](FlowsEntryTypes::OutboundNego)s.
     type OutboundNegoCreateError: Debug + Display + ScopedError;
+    /// Type of errors that can occur creating
+    /// [`ShutdownNego`](FlowAuthNShutdownTypes::ShutdownNego)s.
     type ShutdownNegoCreateError: Debug + Display + ScopedError;
+    /// Type of errors that can occur creating
+    /// [`Xfrm`](FlowsEntryTypes::Xfrm)s.
     type XfrmCreateError: Debug + Display + ScopedError;
+    /// Type of low-level socket errors.
     type SocketError: Debug + Display + ScopedError;
+    /// Type of [`FarChannel`]s.
     type Channel: FarChannel<
             Acquired = Self::Acquired,
             AcquirePending = Self::AcquirePending,
@@ -292,6 +415,25 @@ pub trait FarChannelsTypes: FlowsEntryTypes<Self::Flow> {
         > + FarChannelCreate<Config = Self::Config, CreateError = Self::CreateError>;
 }
 
+/// [`FarChannelsTypes`] instance that uses [`CompoundFarChannel`]s
+///
+/// # Type Parameters
+///
+/// - `AuthN`: Type of session authenticators.
+///
+/// - `AuthNChan`: Type of authenticated sessions produced by `AuthN`.
+///
+/// - `Unix`: Type of base [`DatagramXfrm`]s for unix sockets.
+///
+/// - `UDP`: Type of base [`DatagramXfrm`]s for udp sockets.
+///
+/// - `OutMsg`: Type of outbound messages.
+///
+/// - `Wrapper`: Type of wrapped inbound messages.
+///
+/// - `Enc`:  Type of [`Encoder`]s for `OutMsg`s.
+///
+/// - `Dec`:  Type of [`Decoder`]s for `Wrapped`s.
 #[derive(Debug)]
 pub struct CompoundFarChannelsTypes<
     AuthN,
@@ -360,6 +502,33 @@ pub struct CompoundFarChannelsTypes<
     udp: PhantomData<UDP>
 }
 
+/// A standard implementation of [`DatagramSelectorPollTypes`] using
+/// [`FarChannels`].
+///
+/// This will construct a [`DatagramSelectorPollTypes`] that uses
+/// [`FarChannels`] with a [`FarChannelsTypes`].
+///
+/// # Type Parameters
+///
+/// - `InMsg`: Type of inbound messages.
+///
+/// - `OutMsg`: Type of outbound messages.
+///
+/// - `Wrapper`: Type of wrapped inbound messages.
+///
+/// - `MsgAuth`: Type of message authenticators.
+///
+/// - `Epochs`: Type of ID generators for epochs.
+///
+/// - `Resolve`: Type of resolvers.
+///
+/// - `Msgs`: Type of message outboxes.
+///
+/// - `Recv`: Type of message receivers.
+///
+/// - `Types`: [`FarChannelsTypes`] type trait instance.
+///
+/// - `Ctx`: Type of contexts.
 pub type FarChannelsDatagramSelectorPollTypes<
     InMsg,
     OutMsg,
@@ -419,6 +588,43 @@ pub type FarChannelsDatagramSelectorPollTypes<
         Ctx
     >;
 
+/// A standard implementation of [`DatagramSelectorPollTypes`] using
+/// [`CompoundFarChannel`]s.
+///
+/// This will construct a [`FarChannelsDatagramSelectorPollTypes`]
+/// that uses [`FarChannels`] with [`CompoundFarChannelsTypes`].
+///
+/// # Type Parameters
+///
+/// - `InMsg`: Type of inbound messages.
+///
+/// - `OutMsg`: Type of outbound messages.
+///
+/// - `Wrapper`: Type of wrapped inbound messages.
+///
+/// - `Enc`: Type of [`Encoder`]s for outbound messages.
+///
+/// - `Dec`: Type of [`Decoder`]s for inbound messages.
+///
+/// - `AuthNChan`: Type of authenticated sessions.
+///
+/// - `SessAuthN`: Type of session authenticators.
+///
+/// - `MsgAuth`: Type of message authenticators.
+///
+/// - `Unix`: The base [`DatagramXfrm`] for Unix sockets.
+///
+/// - `UDP`: The base [`DatagramXfrm`] for UDP sockets.
+///
+/// - `Epochs`: Type of ID generators for epochs.
+///
+/// - `Resolve`: Type of resolvers.
+///
+/// - `Msgs`: Type of message outboxes.
+///
+/// - `Recv`: Type of message receivers.
+///
+/// - `Ctx`: Type of contexts.
 pub type CompoundFarChannelsDatagramSelectorPollTypes<
     InMsg,
     OutMsg,
@@ -457,11 +663,45 @@ pub type CompoundFarChannelsDatagramSelectorPollTypes<
     Ctx
 >;
 
+/// Standard implementation for datagram-based streams using
+/// [`CompoundFarChannel`]s.
+///
+/// # Type Parameters
+///
+/// - `InMsg`: Type of inbound messages.
+///
+/// - `OutMsg`: Type of outbound messages.
+///
+/// - `Unix`: The base [`DatagramXfrm`] for Unix sockets.
+///
+/// - `UDP`: The base [`DatagramXfrm`] for UDP sockets.
+///
+/// - `Enc`: Type of [`Encoder`]s for outbound messages.
+///
+/// - `Dec`: Type of [`Decoder`]s for inbound messages.
 pub type CompoundFarChannelsDatagramChan<InMsg, OutMsg, Unix, UDP, Enc, Dec> =
     RefCellStream<
         DatagramCodecStream<OutMsg, InMsg, CompoundFlow<Unix, UDP>, Enc, Dec>
     >;
 
+/// Standard implementation for [`BasicAuthNed`]s containing
+/// datagram-based streams using [`CompoundFarChannel`]s.
+///
+/// # Type Parameters
+///
+/// - `Prin`: Type of session principals.
+///
+/// - `InMsg`: Type of inbound messages.
+///
+/// - `OutMsg`: Type of outbound messages.
+///
+/// - `Unix`: The base [`DatagramXfrm`] for Unix sockets.
+///
+/// - `UDP`: The base [`DatagramXfrm`] for UDP sockets.
+///
+/// - `Enc`: Type of [`Encoder`]s for outbound messages.
+///
+/// - `Dec`: Type of [`Decoder`]s for inbound messages.
 pub type CompoundFarChannelsBasicAuthNedDatagramChan<
     Prin,
     InMsg,
@@ -475,6 +715,17 @@ pub type CompoundFarChannelsBasicAuthNedDatagramChan<
     CompoundFarChannelsDatagramChan<InMsg, OutMsg, Unix, UDP, Enc, Dec>
 >;
 
+/// Standard implementation for
+/// [`LargeObjProto`](constellation_streams::large_obj::LargeObjProto)-based
+/// streams using [`CompoundFarChannel`]s.
+///
+/// # Type Parameters
+///
+/// - `Hash`: Type of [`HashAlgo`] to use.
+///
+/// - `Unix`: The base [`DatagramXfrm`] for Unix sockets.
+///
+/// - `UDP`: The base [`DatagramXfrm`] for UDP sockets.
 pub type CompoundFarChannelsLargeObjChan<Hash, Unix, UDP> = RefCellStream<
     DatagramCodecStream<
         LargeObjMsg<<Hash as HashAlgo>::HashID>,
@@ -485,9 +736,49 @@ pub type CompoundFarChannelsLargeObjChan<Hash, Unix, UDP> = RefCellStream<
     >
 >;
 
+/// Standard implementation for [`BasicAuthNed`]s containing
+/// [`LargeObjProto`](constellation_streams::large_obj::LargeObjProto)-based
+/// streams using [`CompoundFarChannel`]s.
+///
+/// # Type Parameters
+///
+/// - `Prin`: Type of session principals.
+///
+/// - `InMsg`: Type of inbound messages.
+///
+/// - `OutMsg`: Type of outbound messages.
+///
+/// - `Enc`: Type of [`Encoder`]s for outbound messages.
+///
+/// - `Dec`: Type of [`Decoder`]s for inbound messages.
 pub type CompoundFarChannelsBasicAuthNedLargeObjChan<Prin, Hash, Unix, UDP> =
     BasicAuthNed<Prin, CompoundFarChannelsLargeObjChan<Hash, Unix, UDP>>;
 
+/// A standard implementation of [`LargeObjSelectorPollTypes`] using
+/// [`FarChannels`].
+///
+/// This will construct a [`LargeObjSelectorPollTypes`] that uses
+/// [`FarChannels`] with [`CompoundFarChannelsTypes`].
+///
+/// # Type Parameters
+///
+/// - `InMsg`: Type of inbound messages.
+///
+/// - `OutMsg`: Type of outbound messages.
+///
+/// - `LargeObjWrapper`: Type of wrapped inbound large object protocol messages.
+///
+/// - `LargeObjMsgAuth`: Type of large object protocol message authenticators.
+///
+/// - `Epochs`: Type of ID generators for epochs.
+///
+/// - `Resolve`: Type of resolvers.
+///
+/// - `Types`: [`FarChannelsTypes`] type trait instance.
+///
+/// - `LargeObjTypes`: [`LargeObjProtoTypes`] type trait instance.
+///
+/// - `Ctx`: Type of contexts.
 pub type FarChannelsLargeObjSelectorPollTypes<
     InMsg,
     OutMsg,
@@ -545,6 +836,37 @@ pub type FarChannelsLargeObjSelectorPollTypes<
         Ctx
     >;
 
+/// A standard implementation of [`LargeObjSelectorPollTypes`] using
+/// [`CompoundFarChannel`]s.
+///
+/// This will construct a [`FarChannelsLargeObjSelectorPollTypes`] that uses
+/// [`FarChannels`] with [`CompoundFarChannelsTypes`].
+///
+/// # Type Parameters
+///
+/// - `InMsg`: Type of inbound messages.
+///
+/// - `OutMsg`: Type of outbound messages.
+///
+/// - `LargeObjWrapper`: Type of wrapped inbound large object protocol messages.
+///
+/// - `LargeObjMsgAuth`: Type of large object protocol message authenticators.
+///
+/// - `AuthNChan`: Type of authenticated sessions.
+///
+/// - `SessAuthN`: Type of session authenticators.
+///
+/// - `Unix`: The base [`DatagramXfrm`] for Unix sockets.
+///
+/// - `UDP`: The base [`DatagramXfrm`] for UDP sockets.
+///
+/// - `Epochs`: Type of ID generators for epochs.
+///
+/// - `Resolve`: Type of resolvers.
+///
+/// - `LargeObjTypes`: [`LargeObjProtoTypes`] type trait instance.
+///
+/// - `Ctx`: Type of contexts.
 pub type CompoundFarChannelsLargeObjSelectorPollTypes<
     InMsg,
     OutMsg,
@@ -587,6 +909,33 @@ pub type CompoundFarChannelsLargeObjSelectorPollTypes<
     Ctx
 >;
 
+/// A standard implementation of [`DatagramDispatchTypes`] using
+/// [`FarChannels`].
+///
+/// This will construct a [`DatagramDispatchTypes`] that uses
+/// [`FarChannels`] with a [`FarChannelsTypes`].
+///
+/// # Type Parameters
+///
+/// - `InMsg`: Type of inbound messages.
+///
+/// - `OutMsg`: Type of outbound messages.
+///
+/// - `Wrapper`: Type of wrapped inbound messages.
+///
+/// - `MsgAuth`: Type of message authenticators.
+///
+/// - `Epochs`: Type of ID generators for epochs.
+///
+/// - `Resolve`: Type of resolvers.
+///
+/// - `Msgs`: Type of message outboxes.
+///
+/// - `Recv`: Type of message receivers.
+///
+/// - `Types`: [`FarChannelsTypes`] type trait instance.
+///
+/// - `Ctx`: Type of contexts.
 pub type FarChannelsDatagramDispatchTypes<
     InMsg,
     OutMsg,
@@ -646,6 +995,43 @@ pub type FarChannelsDatagramDispatchTypes<
         Ctx
     >;
 
+/// A standard implementation of [`DatagramDispatchTypes`] using
+/// [`CompoundFarChannel`]s.
+///
+/// This will construct a [`FarChannelsDatagramDispatchTypes`]
+/// that uses [`FarChannels`] with [`CompoundFarChannelsTypes`].
+///
+/// # Type Parameters
+///
+/// - `InMsg`: Type of inbound messages.
+///
+/// - `OutMsg`: Type of outbound messages.
+///
+/// - `Wrapper`: Type of wrapped inbound messages.
+///
+/// - `Enc`: Type of [`Encoder`]s for outbound messages.
+///
+/// - `Dec`: Type of [`Decoder`]s for inbound messages.
+///
+/// - `AuthNChan`: Type of authenticated sessions.
+///
+/// - `SessAuthN`: Type of session authenticators.
+///
+/// - `MsgAuth`: Type of message authenticators.
+///
+/// - `Unix`: The base [`DatagramXfrm`] for Unix sockets.
+///
+/// - `UDP`: The base [`DatagramXfrm`] for UDP sockets.
+///
+/// - `Epochs`: Type of ID generators for epochs.
+///
+/// - `Resolve`: Type of resolvers.
+///
+/// - `Msgs`: Type of message outboxes.
+///
+/// - `Recv`: Type of message receivers.
+///
+/// - `Ctx`: Type of contexts.
 pub type CompoundFarChannelsDatagramDispatchTypes<
     InMsg,
     OutMsg,
@@ -684,6 +1070,31 @@ pub type CompoundFarChannelsDatagramDispatchTypes<
     Ctx
 >;
 
+/// A standard implementation of [`LargeObjDispatchTypes`] using
+/// [`FarChannels`].
+///
+/// This will construct a [`LargeObjDispatchTypes`] that uses
+/// [`FarChannels`] with [`CompoundFarChannelsTypes`].
+///
+/// # Type Parameters
+///
+/// - `InMsg`: Type of inbound messages.
+///
+/// - `OutMsg`: Type of outbound messages.
+///
+/// - `LargeObjWrapper`: Type of wrapped inbound large object protocol messages.
+///
+/// - `LargeObjMsgAuth`: Type of large object protocol message authenticators.
+///
+/// - `Epochs`: Type of ID generators for epochs.
+///
+/// - `Resolve`: Type of resolvers.
+///
+/// - `Types`: [`FarChannelsTypes`] type trait instance.
+///
+/// - `LargeObjTypes`: [`LargeObjProtoTypes`] type trait instance.
+///
+/// - `Ctx`: Type of contexts.
 pub type FarChannelsLargeObjDispatchTypes<
     InMsg,
     OutMsg,
@@ -741,6 +1152,37 @@ pub type FarChannelsLargeObjDispatchTypes<
         Ctx
     >;
 
+/// A standard implementation of [`LargeObjDispatchTypes`] using
+/// [`CompoundFarChannel`]s.
+///
+/// This will construct a [`FarChannelsLargeObjDispatchTypes`] that uses
+/// [`FarChannels`] with [`CompoundFarChannelsTypes`].
+///
+/// # Type Parameters
+///
+/// - `InMsg`: Type of inbound messages.
+///
+/// - `OutMsg`: Type of outbound messages.
+///
+/// - `LargeObjWrapper`: Type of wrapped inbound large object protocol messages.
+///
+/// - `LargeObjMsgAuth`: Type of large object protocol message authenticators.
+///
+/// - `AuthNChan`: Type of authenticated sessions.
+///
+/// - `SessAuthN`: Type of session authenticators.
+///
+/// - `Unix`: The base [`DatagramXfrm`] for Unix sockets.
+///
+/// - `UDP`: The base [`DatagramXfrm`] for UDP sockets.
+///
+/// - `Epochs`: Type of ID generators for epochs.
+///
+/// - `Resolve`: Type of resolvers.
+///
+/// - `LargeObjTypes`: [`LargeObjProtoTypes`] type trait instance.
+///
+/// - `Ctx`: Type of contexts.
 pub type CompoundFarChannelsLargeObjDispatchTypes<
     InMsg,
     OutMsg,
@@ -783,6 +1225,33 @@ pub type CompoundFarChannelsLargeObjDispatchTypes<
     Ctx
 >;
 
+/// A standard implementation of [`DatagramMulticastPollTypes`] using
+/// [`FarChannels`].
+///
+/// This will construct a [`DatagramMulticastPollTypes`] that uses
+/// [`FarChannels`] with a [`FarChannelsTypes`].
+///
+/// # Type Parameters
+///
+/// - `InMsg`: Type of inbound messages.
+///
+/// - `OutMsg`: Type of outbound messages.
+///
+/// - `Wrapper`: Type of wrapped inbound messages.
+///
+/// - `MsgAuth`: Type of message authenticators.
+///
+/// - `Epochs`: Type of ID generators for epochs.
+///
+/// - `Resolve`: Type of resolvers.
+///
+/// - `Msgs`: Type of message outboxes.
+///
+/// - `Recv`: Type of message receivers.
+///
+/// - `Types`: [`FarChannelsTypes`] type trait instance.
+///
+/// - `Ctx`: Type of contexts.
 pub type FarChannelsDatagramMulticastPollTypes<
     InMsg,
     OutMsg,
@@ -842,6 +1311,43 @@ pub type FarChannelsDatagramMulticastPollTypes<
         Ctx
     >;
 
+/// A standard implementation of [`DatagramMulticastPollTypes`] using
+/// [`CompoundFarChannel`]s.
+///
+/// This will construct a [`FarChannelsDatagramMulticastPollTypes`]
+/// that uses [`FarChannels`] with [`CompoundFarChannelsTypes`].
+///
+/// # Type Parameters
+///
+/// - `InMsg`: Type of inbound messages.
+///
+/// - `OutMsg`: Type of outbound messages.
+///
+/// - `Wrapper`: Type of wrapped inbound messages.
+///
+/// - `Enc`: Type of [`Encoder`]s for outbound messages.
+///
+/// - `Dec`: Type of [`Decoder`]s for inbound messages.
+///
+/// - `AuthNChan`: Type of authenticated sessions.
+///
+/// - `SessAuthN`: Type of session authenticators.
+///
+/// - `MsgAuth`: Type of message authenticators.
+///
+/// - `Unix`: The base [`DatagramXfrm`] for Unix sockets.
+///
+/// - `UDP`: The base [`DatagramXfrm`] for UDP sockets.
+///
+/// - `Epochs`: Type of ID generators for epochs.
+///
+/// - `Resolve`: Type of resolvers.
+///
+/// - `Msgs`: Type of message outboxes.
+///
+/// - `Recv`: Type of message receivers.
+///
+/// - `Ctx`: Type of contexts.
 pub type CompoundFarChannelsDatagramMulticastPollTypes<
     InMsg,
     OutMsg,
@@ -880,6 +1386,31 @@ pub type CompoundFarChannelsDatagramMulticastPollTypes<
     Ctx
 >;
 
+/// A standard implementation of [`LargeObjMulticastPollTypes`] using
+/// [`FarChannels`].
+///
+/// This will construct a [`LargeObjMulticastPollTypes`] that uses
+/// [`FarChannels`] with [`CompoundFarChannelsTypes`].
+///
+/// # Type Parameters
+///
+/// - `InMsg`: Type of inbound messages.
+///
+/// - `OutMsg`: Type of outbound messages.
+///
+/// - `LargeObjWrapper`: Type of wrapped inbound large object protocol messages.
+///
+/// - `LargeObjMsgAuth`: Type of large object protocol message authenticators.
+///
+/// - `Epochs`: Type of ID generators for epochs.
+///
+/// - `Resolve`: Type of resolvers.
+///
+/// - `Types`: [`FarChannelsTypes`] type trait instance.
+///
+/// - `LargeObjTypes`: [`LargeObjProtoTypes`] type trait instance.
+///
+/// - `Ctx`: Type of contexts.
 pub type FarChannelsLargeObjMulticastPollTypes<
     InMsg,
     OutMsg,
@@ -937,6 +1468,37 @@ pub type FarChannelsLargeObjMulticastPollTypes<
         Ctx
     >;
 
+/// A standard implementation of [`LargeObjMulticastPollTypes`] using
+/// [`CompoundFarChannel`]s.
+///
+/// This will construct a [`FarChannelsLargeObjMulticastPollTypes`] that uses
+/// [`FarChannels`] with [`CompoundFarChannelsTypes`].
+///
+/// # Type Parameters
+///
+/// - `InMsg`: Type of inbound messages.
+///
+/// - `OutMsg`: Type of outbound messages.
+///
+/// - `LargeObjWrapper`: Type of wrapped inbound large object protocol messages.
+///
+/// - `LargeObjMsgAuth`: Type of large object protocol message authenticators.
+///
+/// - `AuthNChan`: Type of authenticated sessions.
+///
+/// - `SessAuthN`: Type of session authenticators.
+///
+/// - `Unix`: The base [`DatagramXfrm`] for Unix sockets.
+///
+/// - `UDP`: The base [`DatagramXfrm`] for UDP sockets.
+///
+/// - `Epochs`: Type of ID generators for epochs.
+///
+/// - `Resolve`: Type of resolvers.
+///
+/// - `LargeObjTypes`: [`LargeObjProtoTypes`] type trait instance.
+///
+/// - `Ctx`: Type of contexts.
 pub type CompoundFarChannelsLargeObjMulticastPollTypes<
     InMsg,
     OutMsg,

@@ -16,12 +16,12 @@
 // License along with this program.  If not, see
 // <https://www.gnu.org/licenses/>.
 
-//! A flexible, configurable [NearChannel] instance.
+//! A flexible, configurable [`NearChannel`] instance.
 //!
 //! Compound channels support arbitrary nesting of different channel
 //! types, which can be constructed according to a configuration.
-//! This functionality is provided by [CompoundNearAcceptor] and
-//! [CompoundNearConnector] Most applications should use these
+//! This functionality is provided by [`CompoundNearAcceptor`] and
+//! [`CompoundNearConnector`] Most applications should use these
 //! implementations, unless there is a good reason to impose more
 //! stringent restrictions on what types of channels can be
 //! configured.
@@ -131,8 +131,8 @@ use crate::tls::TLSShutdownNegotiator;
 use crate::tls::TLSShutdownNegotiatorState;
 use crate::tls::TLSStartError;
 
-/// Multiplexer for [Endpoint](NearChannel::Endpoint)s for
-/// [CompoundNearAcceptor].
+/// Multiplexer for [`Endpoint`](NearChannel::Endpoint)s for
+/// [`CompoundNearAcceptor`].
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub enum CompoundNearConcreteAddr {
     #[cfg(feature = "unix")]
@@ -144,8 +144,8 @@ pub enum CompoundNearConcreteAddr {
     }
 }
 
-/// Multiplexer for [Endpoint](NearChannel::Endpoint)s for
-/// [CompoundNearConnector].
+/// Multiplexer for [`Endpoint`](NearChannel::Endpoint)s for
+/// [`CompoundNearConnector`].
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub enum CompoundNearNameAddr {
     #[cfg(feature = "unix")]
@@ -161,6 +161,8 @@ pub enum CompoundNearNameAddr {
     }
 }
 
+/// Multiplexer for endpoint configurations for
+/// [`CompoundResolvingNearConnector`].
 #[derive(Clone, Debug)]
 pub enum CompoundResolvingNearConnectorEndpointConfig {
     #[cfg(feature = "unix")]
@@ -176,8 +178,8 @@ pub enum CompoundResolvingNearConnectorEndpointConfig {
     }
 }
 
-/// Multiplexer for [EndpointRef](NearConnector::EndpointRef)s for
-/// [CompoundNearConnector].
+/// Multiplexer for [`EndpointRef`](NearConnector::EndpointRef)s for
+/// [`CompoundNearConnector`].
 #[derive(Clone)]
 pub enum CompoundNearNameAddrRef<'a> {
     #[cfg(feature = "unix")]
@@ -193,6 +195,8 @@ pub enum CompoundNearNameAddrRef<'a> {
     }
 }
 
+/// Multiplexer for [`EndpointRef`](NearConnector::EndpointRef)s for
+/// [`CompoundResolvingNearConnector`].
 #[derive(Clone)]
 pub enum CompoundResolvingNearConnectorEndpointRef<'a> {
     #[cfg(feature = "unix")]
@@ -208,8 +212,8 @@ pub enum CompoundResolvingNearConnectorEndpointRef<'a> {
     }
 }
 
-/// Multiplexer for [CreateError](NearChannelCreate::CreateError)s for
-/// [CompoundNearAcceptor].
+/// Multiplexer for [`CreateError`](NearChannelCreate::CreateError)s for
+/// [`CompoundNearAcceptor`].
 #[derive(Debug)]
 pub enum CompoundNearAcceptorCreateError {
     #[cfg(feature = "unix")]
@@ -230,8 +234,8 @@ pub enum CompoundNearAcceptorCreateError {
     }
 }
 
-/// Multiplexer for [CreateError](NearChannelCreate::CreateError)s for
-/// [CompoundNearConnector].
+/// Multiplexer for [`CreateError`](NearChannelCreate::CreateError)s for
+/// [`CompoundNearConnector`].
 #[derive(Debug)]
 pub enum CompoundNearConnectorCreateError {
     #[cfg(feature = "unix")]
@@ -252,6 +256,9 @@ pub enum CompoundNearConnectorCreateError {
     }
 }
 
+/// Multiplexer for
+/// [`CreateError`](NearChannelCreateWithEndpoint::CreateError)s for
+/// [`CompoundNearConnector`].
 #[derive(Debug)]
 pub enum CompoundNearConnectorCreateWithEndpointError {
     #[cfg(feature = "unix")]
@@ -277,8 +284,8 @@ pub enum CompoundNearConnectorCreateWithEndpointError {
     Mismatch
 }
 
-/// Multiplexer for [CreateError](NearChannelCreate::CreateError)s for
-/// [CompoundNearConnector].
+/// Multiplexer for [`CreateError`](NearChannelCreate::CreateError)s for
+/// [`CompoundNearConnector`].
 #[derive(Debug)]
 pub enum CompoundResolvingNearConnectorCreateError {
     #[cfg(feature = "unix")]
@@ -294,6 +301,9 @@ pub enum CompoundResolvingNearConnectorCreateError {
     }
 }
 
+/// Multiplexer for
+/// [`CreateError`](NearChannelCreateWithEndpoint::CreateError)s for
+/// [`CompoundResolvingNearConnector`].
 #[derive(Debug)]
 pub enum CompoundResolvingNearConnectorCreateWithEndpointError {
     #[cfg(feature = "unix")]
@@ -316,8 +326,8 @@ pub enum CompoundResolvingNearConnectorCreateWithEndpointError {
     Mismatch
 }
 
-/// Multiplexer for [NegotiateError](NearChannel::NegotiateError)s for
-/// [CompoundNearAcceptor].
+/// Multiplexer for [`NegotiateError`](Negotiator::NegotiateError)s for
+/// [`CompoundNearAcceptor`].
 #[derive(Debug)]
 pub enum CompoundNearAcceptorNegotiateError {
     #[cfg(feature = "tls")]
@@ -333,6 +343,8 @@ pub enum CompoundNearAcceptorNegotiateError {
     Mismatch
 }
 
+/// Multiplexer for [`Pending`](Negotiator::Pending)s for
+/// [`CompoundNearAcceptor`].
 pub enum CompoundNearAcceptorNegotiatePending {
     #[cfg(feature = "tls")]
     TLS {
@@ -346,8 +358,8 @@ pub enum CompoundNearAcceptorNegotiatePending {
     }
 }
 
-/// Multiplexer for [NegotiateError](NearChannel::NegotiateError)s for
-/// [CompoundNearConnector].
+/// Multiplexer for [`NegotiateError`](Negotiator::NegotiateError)s for
+/// [`CompoundNearConnector`].
 #[derive(Debug)]
 pub enum CompoundNearConnectorNegotiateError {
     #[cfg(feature = "tls")]
@@ -372,6 +384,8 @@ pub enum CompoundNearConnectorNegotiateError {
     Mismatch
 }
 
+/// Multiplexer for [`Pending`](Negotiator::Pending)s for
+/// [`CompoundNearConnector`].
 pub enum CompoundNearConnectorNegotiatePending {
     #[cfg(feature = "tls")]
     TLS {
@@ -394,26 +408,31 @@ pub enum CompoundNearConnectorNegotiatePending {
     }
 }
 
-/// Errors that can happen while harvesting credentials.
+/// Multiplexer for [`CredError`](Credentials::CredError)s.
 #[derive(Debug)]
 pub enum CompoundNearCredError {
     Unix { err: Error },
     TCP { err: Error }
 }
 
-/// Errors that can happen while starting negotiations.
+/// Multiplexer for [`StartError`](NearChannel::StartError)s for
+/// [`CompoundNearAcceptor`].
 #[derive(Debug)]
 pub enum CompoundNearAcceptorStartError {
     Unix { err: Error },
     TCP { err: Error }
 }
 
+/// Multiplexer for [`StartError`](NearChannel::StartError)s for
+/// [`CompoundNearConnector`].
 #[derive(Debug)]
 pub enum CompoundNearConnectorStartError {
     Unix { err: Error },
     TCP { err: Error }
 }
 
+/// Multiplexer for [`ShutdownValue`](NearChannel::ShutdownValue)s for
+/// [`CompoundNearAcceptor`].
 #[derive(Debug)]
 pub enum CompoundNearAcceptorShutdownValue {
     #[cfg(feature = "unix")]
@@ -429,6 +448,8 @@ pub enum CompoundNearAcceptorShutdownValue {
     }
 }
 
+/// Multiplexer for [`ShutdownValue`](NearChannel::ShutdownValue)s for
+/// [`CompoundNearConnector`].
 #[derive(Debug)]
 pub enum CompoundNearConnectorShutdownValue {
     #[cfg(feature = "unix")]
@@ -444,8 +465,8 @@ pub enum CompoundNearConnectorShutdownValue {
     }
 }
 
-/// Multiplexer for [Conn](NearChannel::Conn)s for
-/// [CompoundNearConnector].
+/// Multiplexer for [`Conn`](NearChannel::Conn)s for
+/// [`CompoundNearConnector`].
 #[derive(Debug)]
 pub enum CompoundNearClientConn {
     #[cfg(feature = "unix")]
@@ -465,8 +486,8 @@ pub enum CompoundNearClientConn {
     }
 }
 
-/// Multiplexer for [Conn](NearChannel::Conn)s for
-/// [CompoundNearAcceptor].
+/// Multiplexer for [`Conn`](NearChannel::Conn)s for
+/// [`CompoundNearAcceptor`].
 #[derive(Debug)]
 pub enum CompoundNearServerConn {
     #[cfg(feature = "unix")]
@@ -482,6 +503,8 @@ pub enum CompoundNearServerConn {
     }
 }
 
+/// Multiplexer for [`State`](Negotiator::State)s for
+/// [`CompoundNearConnector`].
 pub enum CompoundNearConnectorState {
     #[cfg(feature = "unix")]
     Unix {
@@ -496,6 +519,8 @@ pub enum CompoundNearConnectorState {
     }
 }
 
+/// Multiplexer for [`State`](Negotiator::State)s for
+/// [`CompoundNearAcceptor`].
 pub enum CompoundNearAcceptorState {
     #[cfg(feature = "unix")]
     Unix {
@@ -506,9 +531,12 @@ pub enum CompoundNearAcceptorState {
     }
 }
 
-/// Credentials harvested by [Credentials]
+/// Credentials harvested by [`Credentials`]
 pub enum CompoundNearCred {
     #[cfg(feature = "unix")]
+    /// Unix socket credentials.
+    ///
+    /// This consists of the path to the Unix socket.
     Unix { unix: UnixSocketCred<()> },
     /// TCP counterparty address (unsafe) "credential".
     ///
@@ -524,26 +552,26 @@ pub enum CompoundNearCred {
     TLS { tls: Box<SSLCred<CompoundNearCred>> }
 }
 
-/// Versatile server-side near-link channel.
+/// Versatile server-side near channel.
 ///
-/// This is a [NearChannel] instance that can support arbitrarily
+/// This is a [`NearChannel`] instance that can support arbitrarily
 /// complex nested channel configurations consisting of SOCKS5 and TLS
 /// layers, with either TCP or Unix domain sockets serving as the base
 /// connections.
 ///
-/// See [CompoundNearAcceptorConfig] for example configuratons.
+/// See [`CompoundNearAcceptorConfig`] for example configuratons.
 ///
 /// # Usage
 ///
 /// The primary usage of `CompoundNearAcceptor` takes place through its
-/// [NearChannel] instance.
+/// [`NearChannel`] instance.
 ///
 /// ## Configuration and Creation
 ///
 /// A `CompoundNearAcceptor` is created using the
-/// [new](NearChannelCreate::new) function from its [NearChannel] instance.
-/// This function takes a
-/// [CompoundNearNearAcceptorConfig](crate::config::CompoundNearAcceptorConfig)
+/// [create](NearChannelCreate::create) function from its
+/// [`NearChannel`] instance.  This function takes a
+/// [`CompoundNearNearAcceptorConfig`](crate::config::CompoundNearAcceptorConfig)
 /// as its principal argument, which supplies all configuration
 /// unformation.
 ///
@@ -574,8 +602,9 @@ pub enum CompoundNearCred {
 /// ## Accepting Connections
 ///
 /// Once a `CompoundNearAcceptor` has been created, connections can be
-/// accepted using the [take_connection](NearChannel::take_connection)
-/// function.
+/// accepted using the [`start`](NearChannel::start) function,
+/// followed by the use of the [`Negotiator`] trait to manage session
+/// negotiations.
 pub enum CompoundNearAcceptor<TLS: Clone + Debug + TLSLoadServer> {
     #[cfg(feature = "unix")]
     Unix {
@@ -590,68 +619,63 @@ pub enum CompoundNearAcceptor<TLS: Clone + Debug + TLSLoadServer> {
     }
 }
 
-/// Versatile client-side near-link channel.
+/// Versatile client-side near channel.
 ///
-/// This is a [NearChannel] instance that can support arbitrarily
+/// This is a [`NearChannel`] instance that can support arbitrarily
 /// complex nested channel configurations consisting of SOCKS5 and TLS
 /// layers, with either TCP or Unix domain sockets serving as the base
 /// connections.
 ///
-/// See [CompoundNearConnectorConfig] for example configuratons.
+/// See [`CompoundNearConnectorPartialConfig`] for example configuratons.
 ///
 /// # Usage
 ///
 /// The primary use of a `CompoundNearConnector` takes place through its
-/// [NearChannel] and [NearConnector] instances.
+/// [`NearChannel`] and [`NearConnector`] instances.
 ///
 /// ## Configuration and Creation
 ///
 /// A `CompoundNearConnector` is created using the
-/// [new](NearChannelCreate::new) function from its [NearChannel] instance.
-/// This function takes a [CompoundNearConnectorConfig] as its
-/// principal argument, which supplies all configuration unformation.
+/// [`create_with_endpoint`](NearChannelCreateWithEndpoint::create_with_endpoint)
+/// function from its [`NearChannelCreateWithEndpoint`] instance.
+/// This function takes a [`CompoundNearConnectorPartialConfig`] as
+/// its principal argument, which supplies all configuration
+/// unformation.
 ///
 /// ### Example
 ///
-/// The following example shows how to create a `CompoundNearConnector`:
+/// The following example shows how to create a
+/// `CompoundNearConnector`:
 ///
 /// ```
 /// # use constellation_channels::config::tls::TLSClientConfig;
-/// # use constellation_channels::near::NearChannelCreate;
-/// # use constellation_channels::near::compound::CompoundResolvingNearConnector;
+/// # use constellation_channels::near::NearChannelCreateWithEndpoint;
+/// # use constellation_channels::near::compound::CompoundNearConnector;
+/// # use constellation_channels::near::compound::CompoundNearNameAddr;
 /// # use constellation_channels::resolve::cache::SharedNSNameCaches;
 /// #
 /// const CONFIG: &'static str = concat!(
-///     "tls:\n",
-///     "  trust-root:\n",
-///     "    root-certs:\n",
-///     "      - tests/data/certs/server/ca_cert.pem\n",
 ///     "  tcp:\n",
 ///     "    addr: en.wikipedia.org:443\n"
 /// );
-/// let accept_config = yaml_serde::from_str(CONFIG).unwrap();
+/// let config = yaml_serde::from_str(CONFIG).unwrap();
+/// let endpoint = CompoundNearNameAddr::TCP {
+///   tcp: "127.0.0.1:443".parse().unwrap()
+/// };
 /// let mut nscaches = SharedNSNameCaches::new();
 ///
-/// let connector: CompoundResolvingNearConnector<TLSClientConfig> =
-///     CompoundResolvingNearConnector::create(&mut nscaches, accept_config)
+/// let connector: CompoundNearConnector<TLSClientConfig> =
+///     CompoundNearConnector::create_with_endpoint(&mut nscaches, config,
+///                                                 endpoint, None)
 ///     .unwrap();
 /// ```
 ///
 /// ## Establishing Connections
 ///
-/// Once a `CompoundNearConnector` has been created, connections can be
-/// established using the
-/// [take_connection](NearChannel::take_connection) or
-/// [connection](NearConnector::connection) functions.  These will
-/// block until a connection has been successfully established.  Note
-/// that depending on the circumstances, this may involve many retries
-/// and/or name resolutions.
-///
-/// Any session negotiations will occur transparently, and the
-/// `CompoundNearConnector` will also automatically retry if it fails.
-/// Errors occurring during connection will be logged, but will not
-/// cause [take_connection](NearChannel::take_connection) or
-/// [connection](NearConnector::connection) to fail.
+/// Once a `CompoundNearConnector` has been created, connections can
+/// be established using the [`start`](NearChannel::start) function,
+/// followed by the [`Negotiator`] trait API to manage session
+/// negotiations.
 #[allow(clippy::large_enum_variant)]
 pub enum CompoundNearConnector<TLS: Clone + Debug + TLSLoadClient> {
     #[cfg(feature = "unix")]
@@ -671,6 +695,68 @@ pub enum CompoundNearConnector<TLS: Clone + Debug + TLSLoadClient> {
     }
 }
 
+/// Versatile client-side near channel.
+///
+/// This is a [`NearChannel`] instance that can support arbitrarily
+/// complex nested channel configurations consisting of SOCKS5 and TLS
+/// layers, with either TCP or Unix domain sockets serving as the base
+/// connections.
+///
+/// See [`CompoundResolvingNearConnectorPartialConfig`] for example
+/// configuratons.
+///
+/// # Usage
+///
+/// The primary use of a `CompoundNearConnector` takes place through its
+/// [`NearChannel`] and [`NearConnector`] instances.
+///
+/// ## Configuration and Creation
+///
+/// A `CompoundNearConnector` is created using the
+/// [`create_with_endpoint`](NearChannelCreateWithEndpoint::create_with_endpoint)
+/// function from its [`NearChannelCreateWithEndpoint`] instance.
+/// This function takes a [`CompoundResolvingNearConnectorPartialConfig`] as
+/// its principal argument, which supplies all configuration
+/// unformation.
+///
+/// ### Example
+///
+/// The following example shows how to create a
+/// `CompoundResolvingNearConnector`:
+///
+/// ```
+/// # use constellation_channels::config::tls::TLSClientConfig;
+/// # use constellation_channels::near::NearChannelCreateWithEndpoint;
+/// # use constellation_channels::near::compound::CompoundResolvingNearConnector;
+/// # use constellation_channels::near::compound::CompoundResolvingNearConnectorEndpointConfig;
+/// # use constellation_channels::resolve::cache::SharedNSNameCaches;
+/// # use constellation_common::net::IPEndpoint;
+/// #
+/// const CONFIG: &'static str = concat!(
+///     "  tcp:\n",
+///     "    addr: en.wikipedia.org:443\n"
+/// );
+/// let config = yaml_serde::from_str(CONFIG).unwrap();
+/// let endpoint = CompoundResolvingNearConnectorEndpointConfig::TCP {
+///   tcp: IPEndpoint::try_from("en.wikipedia.org:443").unwrap()
+/// };
+/// let mut nscaches = SharedNSNameCaches::new();
+///
+/// let connector: CompoundResolvingNearConnector<TLSClientConfig> =
+///     CompoundResolvingNearConnector::create_with_endpoint(&mut nscaches,
+///                                                          config,
+///                                                          endpoint,
+///                                                          None)
+///     .unwrap();
+/// ```
+///
+/// ## Establishing Connections
+///
+/// Once a `CompoundResolvingNearConnector` has been created,
+/// connections can be established using the
+/// [`start`](NearChannel::start) function, followed by the
+/// [`Negotiator`] trait API to manage session negotiations.  Note
+/// that this may block for name resolution.
 #[allow(clippy::large_enum_variant)]
 pub enum CompoundResolvingNearConnector<TLS: Clone + Debug + TLSLoadClient> {
     #[cfg(feature = "unix")]
@@ -690,8 +776,8 @@ pub enum CompoundResolvingNearConnector<TLS: Clone + Debug + TLSLoadClient> {
     }
 }
 
-/// [Negotiator] instance for shutting down sessions for
-/// [CompoundFarChannel]s.
+/// [`Negotiator`] instance for shutting down sessions for
+/// [`CompoundNearAcceptor`]s.
 pub enum CompoundNearAcceptorShutdownNegotiator {
     #[cfg(feature = "unix")]
     Unix {
@@ -711,6 +797,8 @@ pub enum CompoundNearAcceptorShutdownNegotiator {
     }
 }
 
+/// [`Negotiator`] instance for shutting down sessions for
+/// [`CompoundNearConnector`]s.
 pub enum CompoundNearConnectorShutdownNegotiator {
     #[cfg(feature = "unix")]
     Unix {
@@ -735,6 +823,8 @@ pub enum CompoundNearConnectorShutdownNegotiator {
     }
 }
 
+/// Multiplexer for [`State`](Negotiator::State)s for shutting down
+/// [`CompoundNearAcceptor`]s and [`CompoundNearConnector`]s.
 pub enum CompoundNearShutdownNegotiatorState<Stream>
 where
     Stream: Session + Read + Write {
@@ -758,6 +848,8 @@ where
     }
 }
 
+/// Multiplexer for [`Pending`](Negotiator::Pending)s for shutting down
+/// [`CompoundNearAcceptor`]s and [`CompoundNearConnector`]s.
 pub enum CompoundNearShutdownNegotiatorPending<Stream>
 where
     Stream: Session + Read + Write {
@@ -771,6 +863,9 @@ where
     }
 }
 
+/// Multiplexer for [`NegotiateError`](Negotiator::NegotiateError)s for
+/// shutdown negotiations for [`CompoundNearAcceptor`]s and
+/// [`CompoundNearConnector`]s.
 #[derive(Debug)]
 pub enum CompoundShutdownError {
     TLS {
@@ -779,6 +874,8 @@ pub enum CompoundShutdownError {
     Mismatch
 }
 
+/// Multiplexer for [`ShutdownError`](NearChannel::StartError)s for
+/// [`CompoundNearAcceptor`]s and [`CompoundNearConnector`]s.
 #[derive(Debug)]
 pub enum CompoundNegotiatorStartError {
     TLS {
@@ -789,6 +886,8 @@ pub enum CompoundNegotiatorStartError {
     Mismatch
 }
 
+/// Errors that can occur converting a [`CompoundNearEndpoint`] to a
+/// [`CompoundNearConcreteAddr`].
 #[derive(Debug)]
 pub enum CompoundNearEndpointConvertError {
     Unix { err: Error },
@@ -820,6 +919,7 @@ impl TryFrom<CompoundNearEndpoint> for CompoundNearConcreteAddr {
     }
 }
 
+/// Errors that can occur converting credentials to a [`BasicCred`]
 #[derive(Debug)]
 pub enum CompoundNearChannelSessionCredToBasicCredError {
     SSL {

@@ -16,9 +16,9 @@
 // License along with this program.  If not, see
 // <https://www.gnu.org/licenses/>.
 
-//! Far-link channels over Unix domain sockets.
+//! Far channels over Unix domain sockets.
 //!
-//! This module provides a [FarChannel] implementation over Unix
+//! This module provides a [`FarChannel`] implementation over Unix
 //! domain datagram sockets.  These are an interprocess communication
 //! mechanism available on most Unix-type operating systems that
 //! resemble UDP-like functionality, but are strictly local to a
@@ -41,10 +41,10 @@
 //! Unix socket to allow traffic to or from machines other than
 //! `localhost`, thus avoiding a potential security issue.
 //!
-//! # Far-Links Over Unix Sockets
+//! # Far Channels Over Unix Sockets
 //!
-//! [UnixFarChannel] provides the means to use Unix domain sockets
-//! within the far-link framework.  [UnixFarChannel]s can be used to
+//! [`UnixFarChannel`] provides the means to use Unix domain sockets
+//! within the far channel framework.  [`UnixFarChannel`]s can be used to
 //! listen on a Unix socket, creating the socket when the `FarChannel`
 //! is created, and deleting it when it is dropped.  The sockets
 //! created by `UnixFarChannel`s can be used to send packets to other
@@ -96,27 +96,27 @@ use crate::far::FarChannelXfrm;
 use crate::far::flows::BufferedFlow;
 use crate::resolve::cache::NSNameCachesCtx;
 
-/// Unix socket far-link channel.
+/// Unix socket far channels.
 ///
-/// This is a [FarChannel] instance that communicates over Unix domain
+/// This is a [`FarChannel`] instance that communicates over Unix domain
 /// datagram sockets.  This can serve as an alternative to UDP
 /// sockets.  When communications are strictly local to a given
 /// machine.
 ///
 /// This expects the socket not to exist initially, and will create
 /// the socket and begin listening for connections.  It also has a
-/// [Drop] implementation that will delete the socket.
+/// [`Drop`] implementation that will delete the socket.
 ///
 /// # Usage
 ///
 /// The primary usage of `UnixFarChannel` takes place through its
-/// [FarChannel] instance.
+/// [`FarChannel`] instance.
 ///
 /// ## Configuration and Creation
 ///
-/// A `UnixFarChannel` is created using the [new](FarChannelCreate::new)
-/// function from its [FarChannel] instance.  This function takes a
-/// [UnixFarChannelConfig] as its principal argument, which supplies
+/// A `UnixFarChannel` is created using the [`create`](FarChannelCreate::create)
+/// function from its [`FarChannel`] instance.  This function takes a
+/// [`UnixFarChannelConfig`] as its principal argument, which supplies
 /// all configuration information.
 ///
 /// ### Example
@@ -144,16 +144,16 @@ pub struct UnixFarChannel {
     bind: UnixSocketPath
 }
 
-/// Wrapper around a [UnixDatagram].
+/// Wrapper around a [`UnixDatagram`].
 ///
-/// This is a wrapper to disambiguate implementations of [Socket],
-/// [Receiver], and [Sender].
+/// This is a wrapper to disambiguate implementations of [`Socket`],
+/// [`Receiver`], and [`Sender`].
 pub struct UnixDatagramSocket {
-    /// The underlying [UnixDatagram].
+    /// The underlying [`UnixDatagram`].
     socket: UnixDatagram
 }
 
-/// Base-level transformer for [UnixFarChannel]s.
+/// Base-level transformer for [`UnixFarChannel`]s.
 pub struct UnixDatagramXfrm<Addr>
 where
     UnixSocketPath: TryFrom<Addr>,

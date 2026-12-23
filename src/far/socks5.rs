@@ -16,9 +16,9 @@
 // License along with this program.  If not, see
 // <https://www.gnu.org/licenses/>.
 
-//! Near-link channels over SOCKS5 proxies.
+//! Far channels over SOCKS5 proxies.
 //!
-//! This module provides a [FarChannel] implementation over SOCKS5
+//! This module provides a [`FarChannel`] implementation over SOCKS5
 //! proxies.
 //!
 //! # SOCKS5
@@ -39,7 +39,7 @@
 //! is considered problematic in several ways.  Notably, **the Tor
 //! router does not support UDP associations**. The only way to
 //! forward traffic through Tor is through the
-//! [SOCKS5NearConnector](crate::near::socks5::SOCKS5NearConnector).
+//! [`SOCKS5NearConnector`](crate::near::socks5::SOCKS5NearConnector).
 //!
 //! RFC 1928 requires a TCP connection to be established to the SOCKS5
 //! proxy, which will then negotiate the UDP association.  This
@@ -64,8 +64,8 @@
 //!
 //! # Functionality
 //!
-//! This module only supports client-side SOCKS5 far-links, through
-//! [SOCKS5FarChannel].  This uses the UDP associate command to
+//! This module only supports client-side SOCKS5 far channels, through
+//! [`SOCKS5FarChannel`].  This uses the UDP associate command to
 //! establish a UDP socket on the external side of the proxy, whose
 //! traffic will be forwarded back to the client.  Note that RFC 1928
 //! has several flaws, and that support for UDP associate is not
@@ -110,7 +110,7 @@
 //!
 //! # Security
 //!
-//! SOCKS5 far-links involve two *separate* logical connections *and*
+//! SOCKS5 far channels involve two *separate* logical connections *and*
 //! two datagram traffic flows: the one to the proxy, and the one
 //! through the proxy to the target.  Both steps of these have
 //! separate security concerns.  Additionally, the SOCKS5 proxy itself
@@ -187,16 +187,16 @@ use crate::resolve::Resolver;
 use crate::resolve::cache::NSNameCacheError;
 use crate::resolve::cache::NSNameCachesCtx;
 
-/// A far-link channel that communicates through a SOCKS5 proxy.
+/// A far channel that communicates through a SOCKS5 proxy.
 ///
-/// This is a [FarChannel] and instance that sets up a UDP association
+/// This is a [`FarChannel`] and instance that sets up a UDP association
 /// with a SOCKS5 proxy to forward datagram traffic.  To do this, it
 /// must first connect to the proxy using a separate
-/// [NearConnector]-based channel (given by `Proxy`), which then
+/// [`NearConnector`]-based channel (given by `Proxy`), which then
 /// establishes the UDP association.  The proxy channel can be any
 /// `NearConnector` instance, which may talk over a separate set of
 /// protocols than the main connection.  Once this negotiation is
-/// complete, it then forwards traffic through a separate [FarChannel]
+/// complete, it then forwards traffic through a separate [`FarChannel`]
 /// (given by `Datagram`) through the proxy and on to the destination.
 ///
 /// Traffic flows to the endpoint through the proxy are neither
@@ -208,19 +208,19 @@ use crate::resolve::cache::NSNameCachesCtx;
 /// # Usage
 ///
 /// The primary use of a `SOCKS5FarChannel` takes place through its
-/// [FarChannel] instance.
+/// [`FarChannel`] instance.
 ///
 /// ## Configuration and Creation
 ///
 /// A `SOCKS5FarChannel` is created using the
-/// [create](FarChannelCreate::new) function from its [FarChannel]
-/// instance.  This function takes a [SOCKS5AssocConfig] as its
+/// [`create`](FarChannelCreate::create) function from its [`FarChannel`]
+/// instance.  This function takes a [`SOCKS5AssocConfig`] as its
 /// principal argument, which supplies all configuration information.
 ///
 /// ### Example
 ///
 /// The following example shows how to create a `SOCKS5FarChannel`,
-/// using a [TCPNearConnector](crate::near::tcp::TCPNearConnector) as
+/// using a [`TCPNearConnector`](crate::near::tcp::TCPNearConnector) as
 /// to connect to the proxy itself:
 ///
 /// ```
@@ -253,31 +253,31 @@ use crate::resolve::cache::NSNameCachesCtx;
 /// ## Establishing Connections
 ///
 /// Once a `SOCKS5FarChannel` has been created, sockets can be created
-/// by first calling [acquire](FarChannel::acquire) to obtain the
+/// by first calling [`acquire`](FarChannel::acquire) to obtain the
 /// address to which to send UDP packets to be forwarded by the proxy.
-/// This will be an [IPEndpoint], which may resolve to multiple
-/// independent [SocketAddr]s.  An individual socket can then be
+/// This will be an [`IPEndpoint`], which may resolve to multiple
+/// independent [`SocketAddr`]s.  An individual socket can then be
 /// created for any one of these addresses using the
-/// [socket](FarChannelSocket::socket) function.
+/// [`socket`](FarChannelSocket::socket) function.
 ///
 /// The SOCKS5 proxy negotiation occurs transparently in the call to
-/// [acquire](FarChannel::acquire).  This will block until a UDP
+/// [`acquire`](FarChannel::acquire).  This will block until a UDP
 /// association is successfully negotiated, or until an error in
 /// encountered that indicates an implementation error.
 ///
 /// ## Complex Configurations
 ///
-/// A `SOCKS5FarChannel` provides a [FarChannel] instance, which
-/// resembles a [UDPFarChannel](crate::far::udp::UDPFarChannel).
+/// A `SOCKS5FarChannel` provides a [`FarChannel`] instance, which
+/// resembles a [`UDPFarChannel`](crate::far::udp::UDPFarChannel).
 /// Additionally, it makes use of a separate `NearConnector` to
 /// establish the connection to the proxy itself, which need not be a
 /// `TCPNearConnector`.  Depending on the needs of the application, it
 /// is possible to engineer any of the following:
 ///
 /// - Local SOCKS5 proxy: connecting to a local SOCKS5 proxy via a
-///   [UnixNearConnector](crate::near::unix::UnixNearConnector), which then
+///   [`UnixNearConnector`](crate::near::unix::UnixNearConnector), which then
 ///   establishes a UDP forwarding port.  (Note that unlike with
-///   [SOCKS5NearConnector](crate::near::socks5::SOCKS5NearConnector), the
+///   [`SOCKS5NearConnector`](crate::near::socks5::SOCKS5NearConnector), the
 ///   forwarding must still take place over a UDP socket.)
 ///
 /// - Double-layer SOCKS5 proxy: connecting to a remote SOCKS5 proxy via a
@@ -294,21 +294,22 @@ where
     /// The authentication configuration for connecting to the proxy.
     auth: SOCKS5AuthNConfig,
     shutdown_nego: Proxy::ShutdownNego,
-    /// The [FarChannel] that will be used to forward UDP traffic.
+    /// The [`FarChannel`] that will be used to forward UDP traffic.
     datagram: Datagram,
-    /// The [NearConnector] that will be used to connect to the proxy.
+    /// The [`NearConnector`] that will be used to connect to the proxy.
     proxy: Proxy,
     /// Token to use for the keepalive connection.
     token: Token
 }
 
+/// SOCKS5 session negotiation state.
 pub struct SOCKS5SessionNegotiation<Proxy, Datagram> {
     datagram: Datagram,
     proxy: Proxy
 }
 
-/// Type of results from [acquire](FarChannel::acquire) for
-/// [SOCKS5FarChannel].
+/// Type of results from [`acquire`](FarChannel::acquire) for
+/// [`SOCKS5FarChannel`].
 pub struct SOCKS5Acquired<Acquired, Proxy, PeerAddr> {
     addr: PhantomData<PeerAddr>,
     /// Proxy connection, must be maintained.
@@ -319,83 +320,140 @@ pub struct SOCKS5Acquired<Acquired, Proxy, PeerAddr> {
     proxy: IPEndpoint
 }
 
+/// SOCKS5 session shutdown negotiation state.
 pub struct SOCKS5AcquiredShutdownState<Proxy, Datagram> {
     datagram: Datagram,
     proxy: Proxy
 }
 
+/// Pending SOCKS5 shutdown negotiation.
 pub enum SOCKS5AcquiredShutdownPending<Proxy, DatagramState, Datagram> {
+    /// Pending shutdown negotiation on the lower-level proxy channel.
     Proxy {
+        /// The pending negotiation on the underlying proxy channel.
         proxy: Proxy,
+        /// The SOCKS5 datagram channel negotiation state.
         datagram: DatagramState
     },
+    /// Pending shutdown negitation on the datagram channel.
     Datagram {
+        /// The datagram channel shutdown negotiation state.
         datagram: Datagram
     }
 }
 
-/// Errors that can occur when creating a [SOCKS5FarChannel].
+/// Errors that can occur when creating a [`SOCKS5FarChannel`].
 #[derive(Debug)]
 pub enum SOCKS5CreateError<Proxy, Datagram> {
     /// Proxy negotiation channel creation error.
-    Proxy { proxy: Proxy },
+    Proxy {
+        /// The error that occurred creating the proxy channel.
+        proxy: Proxy
+    },
     /// Datagram channel creation error.
-    Datagram { datagram: Datagram }
+    Datagram {
+        /// The error that occurred creating the datagram channel.
+        datagram: Datagram
+    }
 }
 
-/// Errors that can occur during the [acquire](FarChannel::acquire)
-/// step of establishing a [SOCKS5FarChannel].
+/// Errors that can occur during the [`acquire`](FarChannel::acquire)
+/// step of establishing a [`SOCKS5FarChannel`].
 #[derive(Debug)]
 pub enum SOCKS5AcquireError<Proxy, Datagram> {
     /// Proxy connection error.
-    Proxy { proxy: Proxy },
+    Proxy {
+        /// The error that occurred connecting on the proxy channel.
+        proxy: Proxy
+    },
     /// Datagram channel acquire error.
-    Datagram { datagram: Datagram }
+    Datagram {
+        /// The error that occurred acquiring on the datagram channel.
+        datagram: Datagram
+    }
 }
 
-/// Errors that can occur during the [acquire](FarChannelSocket::socket)
-/// step of establishing a [SOCKS5FarChannel].
+/// Errors that can occur during the [`acquire`](FarChannelSocket::socket)
+/// step of establishing a [`SOCKS5FarChannel`].
 #[derive(Debug)]
 pub enum SOCKS5SocketError<Datagram> {
     /// Low-level I/O error occurred.
-    IO { error: Error },
+    IO {
+        /// The low-level I/O error that occurred.
+        error: Error
+    },
     /// Datagram channel socket error.
-    Datagram { datagram: Datagram }
+    Datagram {
+        /// The datagram channel socket error that occurred.
+        datagram: Datagram
+    }
 }
 
+/// Error occurred during the SOCKS5 datagram transformation.
 #[derive(Debug)]
 pub enum SOCKS5XfrmError<Datagram> {
     /// Datagram channel socket error.
-    Datagram { datagram: Datagram },
+    Datagram {
+        /// The error that occurred transforming the datagram.
+        datagram: Datagram
+    },
     /// Lost the keepalive connection to the proxy.
     ///
-    /// The caller should attempt to [acquire](FarChannel::acquire)
+    /// The caller should attempt to [`acquire`](FarChannel::acquire)
     /// again and then repeat this call.
     LostConn,
     /// Failed to get a mutable reference.
     GetMut
 }
 
-/// Errors that can occur when getting a resolver for a [SOCKS5Acquired]
+/// Errors that can occur when getting a resolver for a [`SOCKS5Acquired`]
 #[derive(Debug)]
 pub enum SOCKS5AcquiredResolveError<Wrap> {
     /// Error accessing name caches.
-    NameCache { err: NSNameCacheError },
-    /// Error wrapping a [SocketAddr].
-    Wrap { err: Wrap },
+    NameCache {
+        /// The error that occurred accessing name caches.
+        err: NSNameCacheError
+    },
+    /// Error wrapping a [`SocketAddr`].
+    Wrap {
+        /// The error that occurred wrapping a [`SocketAddr`].
+        err: Wrap
+    },
     /// No valid addresses.
     NoValidAddrs
 }
 
+/// Errors that can occur during SOCKS5 session negotiations.
 #[derive(Debug)]
 pub enum SOCKS5NegotiateError<Datagram, Proxy> {
-    Proxy { err: Proxy },
-    Datagram { err: Datagram },
-    SOCKS5 { err: SOCKS5Error },
-    IO { err: Error },
+    /// Error occurred negotiating the lower-level proxy channel.
+    Proxy {
+        /// The error that occurred negotiating the lower-level proxy
+        /// channel.
+        err: Proxy
+    },
+    /// Error occurred negotiating the datagram channel.
+    Datagram {
+        /// The error that occurred negotiating the datagram channel.
+        err: Datagram
+    },
+    /// Error occurred during SOCKS5 negotiations.
+    SOCKS5 {
+        /// The error that occurred during SOCKS5 negotiations.
+        err: SOCKS5Error
+    },
+    /// Low-level I/O error occurred.
+    IO {
+        /// The low-level I/O error that occurred.
+        err: Error
+    },
+    /// Error splitting this error into permanent and completable components.
+    ///
+    /// This should never happen.
     BadSplit
 }
 
+/// Pending acquire state for a SOCKS5 channel.
 pub enum SOCKS5AcquirePending<
     Datagram,
     DatagramState,
@@ -403,43 +461,88 @@ pub enum SOCKS5AcquirePending<
     Proxy,
     ProxyPending
 > {
+    /// Pending negotiations for the proxy channel.
     Proxy {
+        /// The datagram channel negotiation state.
         state: DatagramState,
+        /// The pending proxy negotiation state.
         pending: ProxyPending
     },
+    /// Pending negotiations on the datagram channel.
     Datagram {
+        /// The proxy channel.
         proxy: Proxy,
+        /// The pending datagram channel state.
         pending: DatagramPending,
     },
+    /// Pending SOCKS5 negotiation state.
     SOCKS5 {
+        /// The association endpoint.
         endpoint: IPEndpoint,
+        /// The datagram channel.
         datagram: Datagram,
+        /// The proxy channel.
         proxy: Proxy,
+        /// The pending SOCKS5 negotiation state.
         pending: <RawStateMachineError<SOCKS5State> as RecoverableError>::Completable
     },
+    /// Stalled negotiations due to `WouldBlock`.
     IO {
+        /// The datagram channel.
         datagram: Datagram,
+        /// The proxy channel.
         proxy: Proxy,
     }
 }
 
+/// Errors that can occur during SOCKS5 shutdown negotiations.
 #[derive(Debug)]
 pub enum SOCKS5ShutdownError<Shutdown> {
-    Shutdown { err: Shutdown },
-    IO { err: Error }
+    /// Error occurred during shutdown negotiations.
+    Shutdown {
+        /// The error that occurred during shutdown negotiations.
+        err: Shutdown
+    },
+    /// Low-level I/O error occurred.
+    IO {
+        /// The low-level I/O error that occurred.
+        err: Error
+    }
 }
 
+/// Errors that can occur shutting down a SOCKS5 acquired.
 #[derive(Debug)]
 pub enum SOCKS5AcquiredShutdownError<Proxy, Datagram> {
-    Datagram { err: Datagram },
-    Proxy { err: Proxy }
+    /// Error shutting down the datagram channel.
+    Datagram {
+        /// The error that occurred shutting down the datagram channel.
+        err: Datagram
+    },
+    /// Error occurred shutting down the proxy channel.
+    Proxy {
+        /// The error that occurred shutting down the proxy channel.
+        err: Proxy
+    }
 }
 
+/// Errors that can occur during SOCKS5 shutdown negotiations.
 #[derive(Debug)]
 pub enum SOCKS5AcquiredShutdownNegoError<Proxy, Datagram> {
-    Datagram { err: Datagram },
-    Proxy { err: Proxy },
-    IO { err: Error }
+    /// Error shutting down the datagram channel.
+    Datagram {
+        /// The error that occurred shutting down the datagram channel.
+        err: Datagram
+    },
+    /// Error occurred shutting down the proxy channel.
+    Proxy {
+        /// The error that occurred shutting down the proxy channel.
+        err: Proxy
+    },
+    /// Low-level I/O error occurred.
+    IO {
+        /// The low-level I/O error that occurred.
+        err: Error
+    }
 }
 
 impl<Datagram, Proxy> ScopedError for SOCKS5NegotiateError<Datagram, Proxy>

@@ -22,14 +22,14 @@
 //! converted into TLS contexts for establishing and running TLS
 //! sessions.  The primary structures are as follows:
 //!
-//! - [TLSClientConfig] represents configuration information for client-side TLS
-//!   contexts.
+//! - [`TLSClientConfig`] represents configuration information for client-side
+//!   TLS contexts.
 //!
-//! - [TLSServerConfig] represents configuration information for server-side TLS
-//!   contexts.
+//! - [`TLSServerConfig`] represents configuration information for server-side
+//!   TLS contexts.
 //!
-//! - [TLSPeerConfig] represents configuration information for peer-to-peer TLS
-//!   contexts.
+//! - [`TLSPeerConfig`] represents configuration information for peer-to-peer
+//!   TLS contexts.
 //!
 //! Each of these structures has a YAML format, which can be parsed
 //! using `yaml_serde` to load configurations from plaintext.  See the
@@ -72,25 +72,33 @@ use serde::Serializer;
 /// configuration.
 pub trait TLSLoadClient {
     #[cfg(feature = "openssl")]
-    /// Generate an OpenSSL [SslConnector] from this configuration.
+    /// Generate an OpenSSL [`SslConnector`] from this configuration.
     ///
-    /// This create a new [SslConnector] and then use the
+    /// This create a new [`SslConnector`] and then use the
     /// configuration information in this object as arguments to its
     /// corresponding configuration functions.  The resulting object
     /// is then usable for establishing TLS connections.
     ///
     /// The `verify_time` parameter optionally sets the time that will
     /// be checked against certificate validity and expiry times.  The
-    /// `endpoint` parameter supplied an [IPEndpointAddr] implied by the
+    /// `endpoint` parameter supplied an [`IPEndpointAddr`] implied by the
     /// underlying channel, if one exists.  This will be overridden by
     /// the `verify_endpoint` field on the configuration, if that
     /// exists.  If both `endpoint` and the `verify_endpoint` field
     /// are `None`, then an error will be returned.
     ///
-    /// Additionally, the [SslConnector] will be configured in the
+    /// Additionally, the [`SslConnector`] will be configured in the
     /// following ways:
     ///
     /// - The minimum protocol version will be set to TLS 1.3
+    ///
+    /// # Parameters
+    ///
+    /// - `verify_time`: The time at which the certificates will be verified.
+    ///
+    /// - `endpoint`: The verification address to use.
+    ///
+    /// - `dtls`: Whether or not to load for DTLS or TLS.
     fn load_client(
         &self,
         verify_time: Option<SystemTime>,
@@ -109,9 +117,9 @@ pub trait TLSLoadClient {
 /// configuration.
 pub trait TLSLoadServer {
     #[cfg(feature = "openssl")]
-    /// Generate an OpenSSL [SslAcceptor] from this configuration.
+    /// Generate an OpenSSL [`SslAcceptor`] from this configuration.
     ///
-    /// This create a new [SslAcceptor] and then use the
+    /// This create a new [`SslAcceptor`] and then use the
     /// configuration information in this object as arguments to its
     /// corresponding configuration functions.  The resulting object
     /// is then usable for accepting TLS connections.
@@ -119,10 +127,16 @@ pub trait TLSLoadServer {
     /// The `verify_time` parameter optionally sets the time that will
     /// be checked against certificate validity and expiry times.
     ///
-    /// Additionally, the [SslAcceptor] will be configured in the
+    /// Additionally, the [`SslAcceptor`] will be configured in the
     /// following ways:
     ///
     /// - The minimum protocol version will be set to TLS 1.3
+    ///
+    /// # Parameters
+    ///
+    /// - `verify_time`: The time at which the certificates will be verified.
+    ///
+    /// - `dtls`: Whether or not to load for DTLS or TLS.
     fn load_server(
         &self,
         verify_time: Option<SystemTime>,
@@ -134,9 +148,9 @@ pub trait TLSLoadServer {
 /// implementation-specfic TLS context.
 #[derive(Debug)]
 pub enum TLSLoadConfigError {
-    /// An error occured loading a [PKITrustRoot].
+    /// An error occured loading a [`PKITrustRoot`].
     PKITrustRoot {
-        /// The error from loading the [PKITrustRoot].
+        /// The error from loading the [`PKITrustRoot`].
         error: PKITrustRootLoadError
     },
     /// A low-level I/O error occurred.
@@ -149,7 +163,7 @@ pub enum TLSLoadConfigError {
     ///
     /// This applies only when the `openssl` feature is enabled.
     OpenSSL {
-        /// The OpenSSL [ErrorStack].
+        /// The OpenSSL [`ErrorStack`].
         error: ErrorStack
     }
 }
@@ -157,14 +171,16 @@ pub enum TLSLoadConfigError {
 /// Client authentication mode.
 ///
 /// This is used to set how servers check client certificates, if
-/// client authentication is enabled.  The [Default] value is
-/// [Required](TLSClientAuthMode::Required).
+/// client authentication is enabled.  The [`Default`] value is
+/// [`Required`](TLSClientAuthMode::Required).
 ///
 /// # YAML Format
 ///
 /// The YAML format for this type is simply a string specifying the mode:
-/// - [Required](TLSClientAuthMode::Required) is encoded as `required`.
-/// - [Optional](TLSClientAuthMode::Optional) is encoded as `optional`.
+///
+/// - [`Required`](TLSClientAuthMode::Required) is encoded as `required`.
+///
+/// - [`Optional`](TLSClientAuthMode::Optional) is encoded as `optional`.
 #[derive(
     Copy,
     Clone,
@@ -218,9 +234,11 @@ pub enum TLSClientAuthMode {
 ///
 /// - `client-cert`: A path to a file containing a PEM-encoded client
 ///   certificate.
+///
 /// - `client-cert-chain`: A path to a file containing a PEM-encoded certificate
 ///   chain.  This field is optional, and the default is to specify no
 ///   certificate chain.
+///
 /// - `client-key`: A path to a PEM-encoded private key.
 ///
 /// ## Examples
@@ -274,9 +292,11 @@ pub struct TLSClientClientAuthConfig {
 /// # YAML Format
 ///
 /// The YAML format has two fields:
-/// - `verify`: A [TLSClientAuthMode], describing how to verify client
+///
+/// - `verify`: A [`TLSClientAuthMode`], describing how to verify client
 ///   certificates.  This field is optional, and will default to `required`.
-/// - `trust-root`: A [PKITrustRoot], providing the trust root used to verify
+///
+/// - `trust-root`: A [`PKITrustRoot`], providing the trust root used to verify
 ///   client certificates.
 ///
 /// ## Examples
@@ -287,7 +307,7 @@ pub struct TLSClientClientAuthConfig {
 ///
 /// The following YAML example shows a full client certificate
 /// authentication configuration, with optional certificate
-/// authentication (see [PKITrustRoot] for details on its YAML
+/// authentication (see [`PKITrustRoot`] for details on its YAML
 /// format):
 ///
 /// ```yaml
@@ -320,7 +340,7 @@ pub struct TLSServerClientAuthConfig {
     /// Client certificate verification mode.
     ///
     /// This specifies how to verify client certificates.  See
-    /// [TLSClientAuthMode] for details.
+    /// [`TLSClientAuthMode`] for details.
     #[serde(default)]
     verify: TLSClientAuthMode,
     /// The root of trust used to verify client certificates.
@@ -331,18 +351,24 @@ pub struct TLSServerClientAuthConfig {
 ///
 /// This is used to configure a TLS context on the client side.  It
 /// provides the following:
+///
 /// - Cryptographic primitive selections, consisting of the following:
+///
 ///   - Cipher suites, used to encrypt data in transit.
+///
 ///   - Key-exchange groups, used to establish session keys
+///
 ///   - Acceptable signature algorithms, used to verify client and server
 ///     certificates
+///
 /// - Client authentication configuration, providing the client certificate and
-///   other cryptographic materials (see [TLSClientClientAuthConfig])
+///   other cryptographic materials (see [`TLSClientClientAuthConfig`])
+///
 /// - Trust root and other information used for verifying the server certificate
 ///
 /// This configuration can be converted into an
 /// implementation-specific context using the
-/// [load_client](TLSLoadClient::load_client) function.  See the function
+/// [`load_client`](TLSLoadClient::load_client) function.  See the function
 /// documentation for details.
 ///
 /// # YAML Format
@@ -358,7 +384,9 @@ pub struct TLSServerClientAuthConfig {
 ///     the following are guaranteed to be supported:
 ///
 ///     - `TLS_CHACHA20_POLY1305_SHA256`
+///
 ///     - `TLS_AES_256_GCM_SHA384`
+///
 ///     - `TLS_AES_128_GCM_SHA256`
 ///
 ///   - `key-exchange-groups`: A list of key-exchange groups in order of
@@ -367,9 +395,13 @@ pub struct TLSServerClientAuthConfig {
 ///     following are guaranteed to be supported:
 ///
 ///     - `P-521` (OpenSSL only)
+///
 ///     - `P-384`
+///
 ///     - `P-256`
+///
 ///     - `X448` (OpenSSL only)
+///
 ///     - `X25519`
 ///
 ///   - `signature-algorithms`: A list of signature algorithms in order of
@@ -378,34 +410,40 @@ pub struct TLSServerClientAuthConfig {
 ///     future.  Only the following are guaranteed to be supported:
 ///
 ///     - `ecdsa_secp521r1_sha512`
+///
 ///     - `ed448`
+///
 ///     - `ecdsa_secp384r1_sha384`
+///
 ///     - `ecdsa_secp256r1_sha256`
+///
 ///     - `ed25519`
 ///
 /// - Client certificate authentication configuration.  This consists of a
-///   single [TLSClientClientAuthConfig] object, but flattened, producing three
-///   fields:
+///   single [`TLSClientClientAuthConfig`] object, but flattened, producing
+///   three fields:
 ///
 ///   - `client-cert`: A path to a file containing a PEM-encoded client
 ///     certificate.
+///
 ///   - `client-cert-chain`: A path to a file containing a PEM-encoded
 ///     certificate chain.  This field is optional, and the default is to
 ///     specify no certificate chain.
+///
 ///   - `client-key`: A path to a PEM-encoded private key.
 ///
 /// - Verification information.  These fields provide the information necessary
 ///   to verify the server certificate.
 ///
-///   - `trust-root`: A [PKITrustRoot] structure providing the trust root that
+///   - `trust-root`: A [`PKITrustRoot`] structure providing the trust root that
 ///     will be used to verify the serer certificate.  This field is mandatory.
 ///
-///   - `verify-endpoint`: An [IPEndpointAddr] that will be checked against the
-///     CN or SAN fields of the server certificate.  If present, this field will
-///     override any such endpoint implied by the underlying channel.  If this
-///     field is absent, then the underlying channel's endpoint will be used;
-///     however, if the channel has no such implied endpoint, then this field is
-///     mandatory.
+///   - `verify-endpoint`: An [`IPEndpointAddr`] that will be checked against
+///     the CN or SAN fields of the server certificate.  If present, this field
+///     will override any such endpoint implied by the underlying channel.  If
+///     this field is absent, then the underlying channel's endpoint will be
+///     used; however, if the channel has no such implied endpoint, then this
+///     field is mandatory.
 ///
 /// ## Examples
 ///
@@ -488,20 +526,28 @@ pub struct TLSClientConfig {
 /// This is used to configure a TLS context on the server side.  It
 /// provides the following:
 /// - Cryptographic primitive selections, consisting of the following:
+///
 ///   - Cipher suites, used to encrypt data in transit.
+///
 ///   - Key-exchange groups, used to establish session keys
+///
 ///   - Acceptable signature algorithms, used to verify client and server
 ///     certificates
+///
 /// - Client authentication configuration, used to verify clients (see
-///   [TLSServerClientAuthConfig])
+///   [`TLSServerClientAuthConfig`])
+///
 /// - Cryptographic materials, consisting of the following:
+///
 ///   - The server certificate (public key)
+///
 ///   - An optional certificate chain
+///
 ///   - The private key corresponding to the certificate
 ///
 /// This configuration can be converted into an
 /// implementation-specific context using the
-/// [load_server](TLSLoadServer::load_server) function.  See the function
+/// [`load_server`](TLSLoadServer::load_server) function.  See the function
 /// documentation for details.
 ///
 /// # YAML Format
@@ -517,7 +563,9 @@ pub struct TLSClientConfig {
 ///     the following are guaranteed to be supported:
 ///
 ///     - `TLS_CHACHA20_POLY1305_SHA256`
+///
 ///     - `TLS_AES_256_GCM_SHA384`
+///
 ///     - `TLS_AES_128_GCM_SHA256`
 ///
 ///   - `key-exchange-groups`: A list of key-exchange groups in order of
@@ -526,9 +574,13 @@ pub struct TLSClientConfig {
 ///     following are guaranteed to be supported:
 ///
 ///     - `P-521` (OpenSSL only)
+///
 ///     - `P-384`
+///
 ///     - `P-256`
+///
 ///     - `X448` (OpenSSL only)
+///
 ///     - `X25519`
 ///
 ///   - `signature-algorithms`: A list of signature algorithms in order of
@@ -537,9 +589,13 @@ pub struct TLSClientConfig {
 ///     future.  Only the following are guaranteed to be supported:
 ///
 ///     - `ecdsa_secp521r1_sha512`
+///
 ///     - `ed448`
+///
 ///     - `ecdsa_secp384r1_sha384`
+///
 ///     - `ecdsa_secp256r1_sha256`
+///
 ///     - `ed25519`
 ///
 /// - Client certificate authentication configuration.  This specifies whether
@@ -547,7 +603,7 @@ pub struct TLSClientConfig {
 ///   defaults to no client certificate authentication.
 ///
 ///   - `client-auth`: An optional structure describing a
-///     [TLSServerClientAuthConfig].  If omitted, this field will disable all
+///     [`TLSServerClientAuthConfig`].  If omitted, this field will disable all
 ///     client certificate authentication, and will request no certificate from
 ///     the client.
 ///
@@ -555,9 +611,11 @@ pub struct TLSClientConfig {
 ///   server to set up TLS sessions.
 ///
 ///   - `cert`: Path to a file containing the PEM-encoded server certificate.
+///
 ///   - `cert-chain`: Optional path to a file containing a PEM-encoded
 ///     certificate chain.  If this field is omitted, no certificate chain will
 ///     be used.
+///
 ///   - `key`: Path to a file containing the PEM-encoded private key.
 ///
 /// ## Examples
@@ -638,25 +696,34 @@ pub struct TLSServerConfig {
 /// This is used to configure a TLS context for peer-to-peer
 /// operation, where it is necessary to extract both a client and server
 /// configuration.  It provides the following:
+///
 /// - Cryptographic primitive selections, consisting of the following:
+///
 ///   - Cipher suites, used to encrypt data in transit.
+///
 ///   - Key-exchange groups, used to establish session keys
+///
 ///   - Acceptable signature algorithms, used to verify client and server
 ///     certificates
+///
 /// - Cryptographic materials, consisting of the following:
+///
 ///   - The PKI certificate (public key)
+///
 ///   - An optional certificate chain
+///
 ///   - The private key corresponding to the certificate
+///
 /// - Trust root and other information used for verifying the peer certificate
 ///
 /// This configuration can be converted into an
 /// implementation-specific context using both the
-/// [load_client](TLSLoadClient::load_client) and
-/// [load_server](TLSLoadServer::load_server) functions.  See the
+/// [`load_client`](TLSLoadClient::load_client) and
+/// [`load_server`](TLSLoadServer::load_server) functions.  See the
 /// function documentation for details.
 ///
 /// Note that a `verify-endpoint` *cannot* be specified for this
-/// configuration format, unlike with [TLSClientConfig].
+/// configuration format, unlike with [`TLSClientConfig`].
 ///
 /// # YAML Format
 ///
@@ -671,7 +738,9 @@ pub struct TLSServerConfig {
 ///     the following are guaranteed to be supported:
 ///
 ///     - `TLS_CHACHA20_POLY1305_SHA256`
+///
 ///     - `TLS_AES_256_GCM_SHA384`
+///
 ///     - `TLS_AES_128_GCM_SHA256`
 ///
 ///   - `key-exchange-groups`: A list of key-exchange groups in order of
@@ -680,9 +749,13 @@ pub struct TLSServerConfig {
 ///     following are guaranteed to be supported:
 ///
 ///     - `P-521` (OpenSSL only)
+///
 ///     - `P-384`
+///
 ///     - `P-256`
+///
 ///     - `X448` (OpenSSL only)
+///
 ///     - `X25519`
 ///
 ///   - `signature-algorithms`: A list of signature algorithms in order of
@@ -691,24 +764,30 @@ pub struct TLSServerConfig {
 ///     future.  Only the following are guaranteed to be supported:
 ///
 ///     - `ecdsa_secp521r1_sha512`
+///
 ///     - `ed448`
+///
 ///     - `ecdsa_secp384r1_sha384`
+///
 ///     - `ecdsa_secp256r1_sha256`
+///
 ///     - `ed25519`
 ///
 /// - Cryptographic materials.  These fields specify the materials used by the
 ///   server to set up TLS sessions.
 ///
 ///   - `cert`: Path to a file containing the PEM-encoded server certificate.
+///
 ///   - `cert-chain`: Optional path to a file containing a PEM-encoded
 ///     certificate chain.  If this field is omitted, no certificate chain will
 ///     be used.
+///
 ///   - `key`: Path to a file containing the PEM-encoded private key.
 ///
 /// - Verification information.  These fields provide the information necessary
 ///   to verify the server certificate.
 ///
-///   - `trust-root`: A [PKITrustRoot] structure providing the trust root that
+///   - `trust-root`: A [`PKITrustRoot`] structure providing the trust root that
 ///     will be used to verify the serer certificate.  This field is mandatory.
 ///
 /// ## Examples
@@ -823,6 +902,12 @@ impl TLSServerClientAuthConfig {
     /// The arguments of this function correspond to similarly-named
     /// fields in the YAML format.  See documentation for details.
     ///
+    /// # Parameters
+    ///
+    /// - `verify`: The subject name verification mode.
+    ///
+    /// - `trust_root`: The trust root configuration.
+    ///
     /// # Examples
     ///
     /// The following example shows the equivalence between this
@@ -894,6 +979,14 @@ impl TLSClientClientAuthConfig {
     /// The arguments of this function correspond to similarly-named
     /// fields in the YAML format.  See documentation for details.
     ///
+    /// # Parameters
+    ///
+    /// - `client_cert`: Path to the client certificate.
+    ///
+    /// - `client_cert_chain`: Path to the certificate chain.
+    ///
+    /// - `client_key`: Path to the client key.
+    ///
     /// # Examples
     ///
     /// The following example shows the equivalence between this
@@ -956,6 +1049,22 @@ impl TLSPeerConfig {
     /// The arguments of this function correspond to similarly-named
     /// fields in the YAML format (except that `client_auth` is not
     /// flattened).  See documentation for details.
+    ///
+    /// # Parameters
+    ///
+    /// - `cipher_suites`: The cipher suites to allow.
+    ///
+    /// - `key_exchange_groups`: The key exchange groups to allow.
+    ///
+    /// - `signature_algorithms`: The signature algorithms to allow.
+    ///
+    /// - `trust_root`: The trust root configuration.
+    ///
+    /// - `cert_chain`: The path to the certificate chain.
+    ///
+    /// - `cert`: The path to the certificate.
+    ///
+    /// - `key`: The path to the key.
     ///
     /// # Examples
     ///
@@ -1318,6 +1427,20 @@ impl TLSClientConfig {
     /// fields in the YAML format (except that `client_auth` is not
     /// flattened).  See documentation for details.
     ///
+    /// # Parameters
+    ///
+    /// - `cipher_suites`: The cipher suites to allow.
+    ///
+    /// - `key_exchange_groups`: The key exchange groups to allow.
+    ///
+    /// - `signature_algorithms`: The signature algorithms to allow.
+    ///
+    /// - `client_auth`: The verification mode to use.
+    ///
+    /// - `trust_root`: The trust root configuration.
+    ///
+    /// - `verify_endpoint`: The endpoint to use for verification.
+    ///
     /// # Examples
     ///
     /// The following example shows the equivalence between this
@@ -1564,6 +1687,22 @@ impl TLSServerConfig {
     ///
     /// The arguments of this function correspond to similarly-named
     /// fields in the YAML format.  See documentation for details.
+    ///
+    /// # Parameters
+    ///
+    /// - `cipher_suites`: The cipher suites to allow.
+    ///
+    /// - `key_exchange_groups`: The key exchange groups to allow.
+    ///
+    /// - `signature_algorithms`: The signature algorithms to allow.
+    ///
+    /// - `client_auth`: The verification mode to use.
+    ///
+    /// - `cert_chain`: The path to the certificate chain.
+    ///
+    /// - `cert`: The path to the certificate.
+    ///
+    /// - `key`: The path to the key.
     ///
     /// # Examples
     ///
