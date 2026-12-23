@@ -507,7 +507,7 @@ pub enum SOCKS5ShutdownError<Shutdown> {
     IO {
         /// The low-level I/O error that occurred.
         err: Error
-    },
+    }
 }
 
 /// Errors that can occur shutting down a SOCKS5 acquired.
@@ -542,7 +542,7 @@ pub enum SOCKS5AcquiredShutdownNegoError<Proxy, Datagram> {
     IO {
         /// The low-level I/O error that occurred.
         err: Error
-    },
+    }
 }
 
 impl<Datagram, Proxy> ScopedError for SOCKS5NegotiateError<Datagram, Proxy>

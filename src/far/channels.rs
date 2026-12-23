@@ -485,7 +485,7 @@ pub enum SessionListenError<Flows, Start, AuthN, Shutdown, Enc, Dec> {
     IO {
         /// The low-level I/O error that occurred.
         err: Error
-    },
+    }
 }
 
 /// errors that can occur stepping shutdown negotiations.

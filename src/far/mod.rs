@@ -266,9 +266,9 @@ pub trait FarChannelAcquiredResolve: FarChannelAcquired {
 /// The following is a summary of the process for creating and using a
 /// `FarChannel` instance.
 ///
-/// 1. The channel is created with the
-///    [`create`](FarChannelCreate::create) function.  This takes both a
-///    [`Config`](FarChannelCreate::Config) and a binding address.
+/// 1. The channel is created with the [`create`](FarChannelCreate::create)
+///    function.  This takes both a [`Config`](FarChannelCreate::Config) and a
+///    binding address.
 ///
 /// 2. The acquisition phase is executed in order to perform any precursor
 ///    out-of-band negotiation requried to set up the channel. This will return
@@ -276,9 +276,9 @@ pub trait FarChannelAcquiredResolve: FarChannelAcquired {
 ///
 /// 3. The upstream user of the channel uses the
 ///    [`Acquired`](FarChannel::Acquired) result to create one or more
-///    [`Param`](FarChannelSocket::Param) values, which represent information for
-///    creating sockets and/or flows.  This is external to the channel, and may
-///    use functionality such as [`Resolver`].
+///    [`Param`](FarChannelSocket::Param) values, which represent information
+///    for creating sockets and/or flows.  This is external to the channel, and
+///    may use functionality such as [`Resolver`].
 ///
 /// 4. Each [`Param`](FarChannelSocket::Param) value is used to create a traffic
 ///    flow instance using the [`flows`](FarChannelFlows::flows) function. In
@@ -357,8 +357,7 @@ pub trait FarChannel: Sized {
     ///
     /// # Parameters
     ///
-    /// - `acquired`: The [`Acquired`](FarChannel::Acquired) value to
-    ///   shut down.
+    /// - `acquired`: The [`Acquired`](FarChannel::Acquired) value to shut down.
     fn shutdown(
         &self,
         acquired: Self::Acquired
@@ -409,8 +408,8 @@ pub trait FarChannel: Sized {
     ///
     /// # Parameters
     ///
-    /// - `val`: The [`Acquired`](FarChannel::Acquired) value from
-    ///   which to obtain the SOCKS5 target.
+    /// - `val`: The [`Acquired`](FarChannel::Acquired) value from which to
+    ///   obtain the SOCKS5 target.
     fn socks5_target(
         &self,
         val: &Self::Acquired

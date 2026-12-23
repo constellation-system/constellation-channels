@@ -167,8 +167,8 @@ use crate::resolve::cache::NSNameCachesCtx;
 ///
 /// # Type Parameters
 ///
-/// - `Epochs`: ID generator for "epochs" (a period of time with a
-///   particular set of addresses).
+/// - `Epochs`: ID generator for "epochs" (a period of time with a particular
+///   set of addresses).
 pub struct AddrMultiplexer<Epochs: Iterator> {
     resolver: MixedResolver<SocketAddr, IPEndpoint>,
     /// The address multiplexer used to select addresses.

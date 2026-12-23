@@ -22,14 +22,14 @@
 //! converted into TLS contexts for establishing and running TLS
 //! sessions.  The primary structures are as follows:
 //!
-//! - [`TLSClientConfig`] represents configuration information for client-side TLS
-//!   contexts.
+//! - [`TLSClientConfig`] represents configuration information for client-side
+//!   TLS contexts.
 //!
-//! - [`TLSServerConfig`] represents configuration information for server-side TLS
-//!   contexts.
+//! - [`TLSServerConfig`] represents configuration information for server-side
+//!   TLS contexts.
 //!
-//! - [`TLSPeerConfig`] represents configuration information for peer-to-peer TLS
-//!   contexts.
+//! - [`TLSPeerConfig`] represents configuration information for peer-to-peer
+//!   TLS contexts.
 //!
 //! Each of these structures has a YAML format, which can be parsed
 //! using `yaml_serde` to load configurations from plaintext.  See the
@@ -94,8 +94,7 @@ pub trait TLSLoadClient {
     ///
     /// # Parameters
     ///
-    /// - `verify_time`: The time at which the certificates will be
-    ///   verified.
+    /// - `verify_time`: The time at which the certificates will be verified.
     ///
     /// - `endpoint`: The verification address to use.
     ///
@@ -135,8 +134,7 @@ pub trait TLSLoadServer {
     ///
     /// # Parameters
     ///
-    /// - `verify_time`: The time at which the certificates will be
-    ///   verified.
+    /// - `verify_time`: The time at which the certificates will be verified.
     ///
     /// - `dtls`: Whether or not to load for DTLS or TLS.
     fn load_server(
@@ -422,8 +420,8 @@ pub struct TLSServerClientAuthConfig {
 ///     - `ed25519`
 ///
 /// - Client certificate authentication configuration.  This consists of a
-///   single [`TLSClientClientAuthConfig`] object, but flattened, producing three
-///   fields:
+///   single [`TLSClientClientAuthConfig`] object, but flattened, producing
+///   three fields:
 ///
 ///   - `client-cert`: A path to a file containing a PEM-encoded client
 ///     certificate.
@@ -440,12 +438,12 @@ pub struct TLSServerClientAuthConfig {
 ///   - `trust-root`: A [`PKITrustRoot`] structure providing the trust root that
 ///     will be used to verify the serer certificate.  This field is mandatory.
 ///
-///   - `verify-endpoint`: An [`IPEndpointAddr`] that will be checked against the
-///     CN or SAN fields of the server certificate.  If present, this field will
-///     override any such endpoint implied by the underlying channel.  If this
-///     field is absent, then the underlying channel's endpoint will be used;
-///     however, if the channel has no such implied endpoint, then this field is
-///     mandatory.
+///   - `verify-endpoint`: An [`IPEndpointAddr`] that will be checked against
+///     the CN or SAN fields of the server certificate.  If present, this field
+///     will override any such endpoint implied by the underlying channel.  If
+///     this field is absent, then the underlying channel's endpoint will be
+///     used; however, if the channel has no such implied endpoint, then this
+///     field is mandatory.
 ///
 /// ## Examples
 ///

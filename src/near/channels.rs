@@ -488,7 +488,7 @@ pub enum SessionEntryCreateError<Session, Shutdown> {
     IO {
         /// The low-level IO error that occurred.
         err: std::io::Error
-    },
+    }
 }
 
 /// Errors that can occur shutting down a session entry.
@@ -525,7 +525,7 @@ pub enum SessionCreateError<Session, Shutdown> {
     IO {
         /// The low-level IO error that occurred.
         err: std::io::Error
-    },
+    }
 }
 
 /// Errors that can occur creating a new session entry.
@@ -555,7 +555,7 @@ pub enum ConnectorEntryCreateError<Start, Nego, Enc, Dec> {
     IO {
         /// The low-level IO error that occurred.
         err: std::io::Error
-    },
+    }
 }
 
 /// Errors that can occur stepping negotiations.
@@ -700,7 +700,7 @@ pub enum NearChannelsCreateError<InAuth, OutAuth, Inbound> {
     IO {
         /// The low-level I/O error.
         err: std::io::Error
-    },
+    }
 }
 
 impl<Addr> ChannelParam<Addr> for NearChannelParam {
@@ -2170,7 +2170,8 @@ where
     ///
     /// - `acceptor`: [`NearChannel`] to use for accepting connections.
     ///
-    /// - `in_authn`: [`SessionAuthN`] to use for authenticating inbound sessions.
+    /// - `in_authn`: [`SessionAuthN`] to use for authenticating inbound
+    ///   sessions.
     ///
     /// - `retry`: [`Retry`] configuration to use.
     ///
@@ -2214,7 +2215,8 @@ where
     ///
     /// - `acceptor`: [`NearChannel`] to use for accepting connections.
     ///
-    /// - `in_authn`: [`SessionAuthN`] to use for authenticating inbound sessions.
+    /// - `in_authn`: [`SessionAuthN`] to use for authenticating inbound
+    ///   sessions.
     ///
     /// - `retry`: [`Retry`] configuration to use.
     ///
@@ -3160,8 +3162,8 @@ where
     /// the given endpoint.  If negotiations can be concluded
     /// immediately, then the authenticated session will be returned.
     /// Otherwise, the request will remain active and will eventually
-    /// be returned by [`listen`](OutboundChannelMode::listen).  Subsequent calls
-    /// to this function with the same `endpoint` will return an
+    /// be returned by [`listen`](OutboundChannelMode::listen).  Subsequent
+    /// calls to this function with the same `endpoint` will return an
     /// error.
     ///
     /// If a session is obtained from a call to this function, it must
@@ -4242,7 +4244,8 @@ where
     ///
     /// - `acceptor`: [`NearChannel`] to use for accepting connections.
     ///
-    /// - `in_authn`: [`SessionAuthN`] to use for authenticating inbound sessions.
+    /// - `in_authn`: [`SessionAuthN`] to use for authenticating inbound
+    ///   sessions.
     ///
     /// - `retry`: [`Retry`] configuration to use.
     ///
@@ -4283,7 +4286,8 @@ where
     ///
     /// - `acceptor`: [`NearChannel`] to use for accepting connections.
     ///
-    /// - `in_authn`: [`SessionAuthN`] to use for authenticating inbound sessions.
+    /// - `in_authn`: [`SessionAuthN`] to use for authenticating inbound
+    ///   sessions.
     ///
     /// - `retry`: [`Retry`] configuration to use.
     ///

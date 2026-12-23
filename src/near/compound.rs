@@ -721,7 +721,8 @@ pub enum CompoundNearConnector<TLS: Clone + Debug + TLSLoadClient> {
 ///
 /// ### Example
 ///
-/// The following example shows how to create a `CompoundResolvingNearConnector`:
+/// The following example shows how to create a
+/// `CompoundResolvingNearConnector`:
 ///
 /// ```
 /// # use constellation_channels::config::tls::TLSClientConfig;

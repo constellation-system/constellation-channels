@@ -232,8 +232,7 @@ pub trait NearChannel: Negotiator<(Self::Conn, Self::Endpoint)> {
     ///
     /// # Parameters
     ///
-    /// - `registry`: The [`mio`] [`Registry`] to use to register the
-    ///   channel.
+    /// - `registry`: The [`mio`] [`Registry`] to use to register the channel.
     ///
     /// - `token`: [`Token`] under which to register the channel.xs
     fn start(
@@ -306,7 +305,8 @@ pub trait NearChannelCreateWithEndpoint: NearChannel + Sized {
     type Config;
     type EndpointConfig;
     type Param: Default;
-    /// Type of errors that can be returned from [`create`](NearChannelCreate::create).
+    /// Type of errors that can be returned from
+    /// [`create`](NearChannelCreate::create).
     type CreateError: Debug + Display + ScopedError + Sized;
 
     /// Create a new instance from `config`.

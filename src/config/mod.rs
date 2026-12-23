@@ -16,7 +16,7 @@
 // License along with this program.  If not, see
 // <https://www.gnu.org/licenses/>.
 
-//! Configuration structures.
+//! Configuration objects.
 //!
 //! This module contains definitions of types that supply
 //! configuration information.  Each of these types has a YAML format,
@@ -88,9 +88,9 @@ pub enum AddrKind {
 /// is also a [`Default`] instance, which provides default values.  The
 /// fields are:
 ///
-/// - `addr-policy`: A list (in order of preference) of [`AddrKind`]s, indicating
-///   what address types are allowed.  The default is to allow both IPv6 and
-///   IPv4, preferring IPv6.
+/// - `addr-policy`: A list (in order of preference) of [`AddrKind`]s,
+///   indicating what address types are allowed.  The default is to allow both
+///   IPv6 and IPv4, preferring IPv6.
 ///
 /// - `resolver`: A [`ResolverConfig`] structure, which is flattened.
 ///
@@ -127,8 +127,8 @@ pub struct AddrsConfig {
 ///
 ///  - `channels`: An array of [`FarChannelEntryConfig`] structures.
 ///
-///  - `default-resolve`: An [`AddrsConfig`] structure.  This is optional, and set
-///    to the default value if not present.
+///  - `default-resolve`: An [`AddrsConfig`] structure.  This is optional, and
+///    set to the default value if not present.
 ///
 ///  - `default-flows-params`: A configuration object for creating the type of
 ///    traffic splitters used for managing flows. This is optional, and set to
@@ -269,12 +269,12 @@ where
 /// The YAML format has two fields, both of which have default values:
 ///
 ///  - `unix`: Creation parameters for the
-///    [`DatagramXfrm`](constellation_common::net::DatagramXfrm) instance used for
-///    Unix socket channels.
+///    [`DatagramXfrm`](constellation_common::net::DatagramXfrm) instance used
+///    for Unix socket channels.
 ///
 ///  - `udp`: Creation parameters for the
-///    [`DatagramXfrm`](constellation_common::net::DatagramXfrm) instance used for
-///    UDP socket channels.
+///    [`DatagramXfrm`](constellation_common::net::DatagramXfrm) instance used
+///    for UDP socket channels.
 #[derive(Clone, Debug, Deserialize, PartialEq, PartialOrd, Serialize)]
 #[serde(rename = "xfrm-params")]
 #[serde(rename_all = "kebab-case")]
@@ -794,8 +794,8 @@ pub enum CompoundNearAcceptorConfig<TLS: TLSLoadServer> {
 /// The YAML format has four options, each corresponding to the four
 /// different channel types:
 ///
-/// - `unix-stream`: Contains a [`UnixNearConnectorPartialConfig`], and creates a
-///   [`UnixNearConnector`](crate::near::unix::UnixNearConnector).
+/// - `unix-stream`: Contains a [`UnixNearConnectorPartialConfig`], and creates
+///   a [`UnixNearConnector`](crate::near::unix::UnixNearConnector).
 ///
 /// - `tcp`: Contains a [`TCPResolvingNearConnectorConfig`], and creates a
 ///   [`TCPResolvingNearConnector`](crate::near::tcp::TCPResolvingNearConnector).
@@ -982,11 +982,11 @@ where
 /// The YAML format has four options, each corresponding to the four
 /// different channel types:
 ///
-/// - `unix-stream`: Contains a [`UnixNearConnectorPartialConfig`], and creates a
-///   [`UnixNearConnector`](crate::near::unix::UnixNearConnector).
+/// - `unix-stream`: Contains a [`UnixNearConnectorPartialConfig`], and creates
+///   a [`UnixNearConnector`](crate::near::unix::UnixNearConnector).
 ///
-/// - `tcp`: Contains a [`TCPResolvingNearConnectorPartialConfig`], and creates a
-///   [`TCPResolvingNearConnector`](crate::near::tcp::TCPResolvingNearConnector).
+/// - `tcp`: Contains a [`TCPResolvingNearConnectorPartialConfig`], and creates
+///   a [`TCPResolvingNearConnector`](crate::near::tcp::TCPResolvingNearConnector).
 ///
 /// - `tls`: Contains a [`TLSNearConnectorConfig`], and creates a
 ///   [`TLSNearConnector`](crate::near::tls::TLSNearConnector).  The underlying
@@ -1163,8 +1163,8 @@ pub enum CompoundResolvingNearConnectorPartialConfig<TLS: TLSLoadClient> {
 /// The YAML format has four options, each corresponding to the four
 /// different channel types:
 ///
-/// - `unix-stream`: Contains a [`UnixNearConnectorPartialConfig`], and creates a
-///   [`UnixNearConnector`](crate::near::unix::UnixNearConnector).
+/// - `unix-stream`: Contains a [`UnixNearConnectorPartialConfig`], and creates
+///   a [`UnixNearConnector`](crate::near::unix::UnixNearConnector).
 ///
 /// - `tcp`: Contains a [`TCPNearConnectorPartialConfig`], and creates a
 ///   [`TCPNearConnector`](crate::near::tcp::TCPNearConnector).
@@ -1401,8 +1401,8 @@ pub struct DTLSFarChannelConfig<Inner> {
 ///
 /// - `verify-endpoint`: The verification endpoint for DTLS sesssions.
 ///
-/// - `inner`: The inner channel's outbound negotiation parameters.
-///   This field is optional
+/// - `inner`: The inner channel's outbound negotiation parameters. This field
+///   is optional
 ///
 /// # Examples
 ///
@@ -1435,8 +1435,7 @@ pub struct DTLSOutboundParam<Inner> {
 ///
 /// - `num-flows`: The expected number of flows live at any point.
 ///
-/// - `num-negotiations`: The expected number of negotiations live at
-///   any point.
+/// - `num-negotiations`: The expected number of negotiations live at any point.
 ///
 /// # Examples
 ///
@@ -1475,21 +1474,22 @@ pub struct FlowsConfig {
 ///
 /// - `id`: An ID tag for this channel.
 ///
-/// - `authn`: The outbound session authenticator configuration
-///   specific to this entry.  This will override the default
+/// - `authn`: The outbound session authenticator configuration specific to this
+///   entry.  This will override the default configuration if present.
+///
+/// - `encoder`: The [`Encoder`](constellation_common::codec::Encoder)
+///   configuration specific to this entry. This will override the default
 ///   configuration if present.
 ///
-/// - `encoder`: The [`Encoder`](constellation_common::codec::Encoder) configuration specific to this entry.
-///   This will override the default configuration if present.
+/// - `decoder`: The [`Decoder`](constellation_common::codec::Decoder)
+///   configuration specific to this entry. This will override the default
+///   configuration if present.
 ///
-/// - `decoder`: The [`Decoder`](constellation_common::codec::Decoder) configuration specific to this entry.
-///   This will override the default configuration if present.
+/// - `retry`: [`Retry`] configuration for establishing sessions. This field is
+///   optional.
 ///
-/// - `retry`: [`Retry`] configuration for establishing sessions.
-///   This field is optional.
-///
-/// - `num-sessions`: Size hint for total anticipated number of
-///   sessions.  This field is optional.
+/// - `num-sessions`: Size hint for total anticipated number of sessions.  This
+///   field is optional.
 ///
 /// Additionally, the YAML format will incorporate channel-specific
 /// configuration fields.
@@ -1532,21 +1532,22 @@ where
 ///
 /// - `id`: An ID tag for this channel.
 ///
-/// - `authn`: The inbound session authenticator configuration
-///   specific to this entry.  This will override the default
+/// - `authn`: The inbound session authenticator configuration specific to this
+///   entry.  This will override the default configuration if present.
+///
+/// - `encoder`: The [`Encoder`](constellation_common::codec::Encoder)
+///   configuration specific to this entry. This will override the default
 ///   configuration if present.
 ///
-/// - `encoder`: The [`Encoder`](constellation_common::codec::Encoder) configuration specific to this entry.
-///   This will override the default configuration if present.
+/// - `decoder`: The [`Decoder`](constellation_common::codec::Decoder)
+///   configuration specific to this entry. This will override the default
+///   configuration if present.
 ///
-/// - `decoder`: The [`Decoder`](constellation_common::codec::Decoder) configuration specific to this entry.
-///   This will override the default configuration if present.
+/// - `retry`: [`Retry`] configuration for establishing sessions. This field is
+///   optional.
 ///
-/// - `retry`: [`Retry`] configuration for establishing sessions.
-///   This field is optional.
-///
-/// - `num-sessions`: Size hint for total anticipated number of
-///   sessions.  This field is optional.
+/// - `num-sessions`: Size hint for total anticipated number of sessions.  This
+///   field is optional.
 ///
 /// Additionally, the YAML format will incorporate channel-specific
 /// configuration fields.
@@ -1590,24 +1591,25 @@ where
 /// - `id`: An ID tag for this channel.
 ///
 /// - `outbound-authn`: The outbound session authenticator configuration
-///   specific to this entry.  This will override the default
+///   specific to this entry.  This will override the default configuration if
+///   present.
+///
+/// - `inbound-authn`: The inbound session authenticator configuration specific
+///   to this entry.  This will override the default configuration if present.
+///
+/// - `encoder`: The [`Encoder`](constellation_common::codec::Encoder)
+///   configuration specific to this entry. This will override the default
 ///   configuration if present.
 ///
-/// - `inbound-authn`: The inbound session authenticator configuration
-///   specific to this entry.  This will override the default
+/// - `decoder`: The [`Decoder`](constellation_common::codec::Decoder)
+///   configuration specific to this entry. This will override the default
 ///   configuration if present.
 ///
-/// - `encoder`: The [`Encoder`](constellation_common::codec::Encoder) configuration specific to this entry.
-///   This will override the default configuration if present.
+/// - `retry`: [`Retry`] configuration for establishing sessions. This field is
+///   optional.
 ///
-/// - `decoder`: The [`Decoder`](constellation_common::codec::Decoder) configuration specific to this entry.
-///   This will override the default configuration if present.
-///
-/// - `retry`: [`Retry`] configuration for establishing sessions.
-///   This field is optional.
-///
-/// - `num-sessions`: Size hint for total anticipated number of
-///   sessions.  This field is optional.
+/// - `num-sessions`: Size hint for total anticipated number of sessions.  This
+///   field is optional.
 ///
 /// Additionally, the YAML format will incorporate channel-specific
 /// configuration fields.
@@ -1694,29 +1696,27 @@ where
 ///
 /// The YAML format has the following fields:
 ///
-/// - `channels`: An array of [`NearChannelEntryConfig`]s, defining
-///   the channels.
+/// - `channels`: An array of [`NearChannelEntryConfig`]s, defining the
+///   channels.
 ///
-/// - `default-inbound-authn`: The default inbound session
-///   authenticator configuration.
+/// - `default-inbound-authn`: The default inbound session authenticator
+///   configuration.
 ///
-/// - `default-outbound-authn`: The default outbound session
-///   authenticator configuration.
+/// - `default-outbound-authn`: The default outbound session authenticator
+///   configuration.
 ///
-/// - `encoder`: The default
-///   [`Encoder`](constellation_common::codec::Encoder) configuration.
-///   This field is optional.
+/// - `encoder`: The default [`Encoder`](constellation_common::codec::Encoder)
+///   configuration. This field is optional.
 ///
-/// - `decoder`: The default
-///   [`Decoder`](constellation_common::codec::Decoder) configuration.
-///   This field is optional.
+/// - `decoder`: The default [`Decoder`](constellation_common::codec::Decoder)
+///   configuration. This field is optional.
 ///
-/// - `default-retry`: The default [`Retry`] configuration.  This
-///   field is optional.
+/// - `default-retry`: The default [`Retry`] configuration.  This field is
+///   optional.
 ///
-/// - `default-num-session`: The default maximum expected number of
-///   sessions.  This is a size hint, and will not break things if it
-///   is wrong.  This field is optional.
+/// - `default-num-session`: The default maximum expected number of sessions.
+///   This is a size hint, and will not break things if it is wrong.  This field
+///   is optional.
 #[derive(Clone, Debug, Deserialize, PartialEq, PartialOrd, Serialize)]
 #[serde(rename = "near-channels-config")]
 #[serde(rename_all = "kebab-case")]
@@ -1804,8 +1804,8 @@ pub struct ResolverConfig {
 ///
 ///   - A field named `gssapi`, which contains a [`ClientGSSAPIConfig`].
 ///
-///   - The string `gssapi`, which will yield the [`Default`]
-///     configuration for a [`ClientGSSAPIConfig`].
+///   - The string `gssapi`, which will yield the [`Default`] configuration for
+///     a [`ClientGSSAPIConfig`].
 ///
 /// ## Examples
 ///
@@ -2093,8 +2093,8 @@ pub struct SOCKS5AssocConfig<Proxy, Datagram> {
 /// - `proxy`: The underlying channel configuration for connecting to the SOCKS5
 ///   proxy.
 ///
-/// - `target`: An [`IPEndpoint`], specifying the endpoint to which the proxy will
-///   connect.
+/// - `target`: An [`IPEndpoint`], specifying the endpoint to which the proxy
+///   will connect.
 ///
 /// - `auth`: A [`SOCKS5AuthNConfig`], specifying how to authenticate to the
 ///   SOCKS5 proxy.
@@ -3368,8 +3368,8 @@ where
     ///   [`Flows`](crate::far::flows::Flows) creation parameters.
     ///
     /// - `xfrm_params`: The channel-specific
-    ///   [`DatagramXfrm`](constellation_common::net::DatagramXfrm)
-    ///   creation parameters.
+    ///   [`DatagramXfrm`](constellation_common::net::DatagramXfrm) creation
+    ///   parameters.
     ///
     /// - `encoder`: The channel-specific encoder configuration.
     ///
@@ -3377,8 +3377,7 @@ where
     ///
     /// - `retry`: The channel-specific retry configuration.
     ///
-    /// - `flows_size_hint`: Size hint for the expected total number
-    ///   of flows.
+    /// - `flows_size_hint`: Size hint for the expected total number of flows.
     #[inline]
     pub fn new(
         id: String,
@@ -3480,15 +3479,14 @@ where
     ///
     /// 1. The channel-specific resolver configuration.
     ///
-    /// 1. The channel-specific session authenticator
-    ///    configuration.
+    /// 1. The channel-specific session authenticator configuration.
+    ///
+    /// 1. The channel-specific [`Flows`](crate::far::flows::Flows) creation
+    ///    parameters.
     ///
     /// 1. The channel-specific
-    ///    [`Flows`](crate::far::flows::Flows) creation parameters.
-    ///
-    /// 1. The channel-specific
-    ///    [`DatagramXfrm`](constellation_common::net::DatagramXfrm)
-    ///    creation parameters.
+    ///    [`DatagramXfrm`](constellation_common::net::DatagramXfrm) creation
+    ///    parameters.
     ///
     /// 1. The channel-specific encoder configuration.
     ///
@@ -3496,8 +3494,7 @@ where
     ///
     /// 1. The channel-specific retry configuration.
     ///
-    /// 1. Size hint for the expected total number
-    ///    of flows.
+    /// 1. Size hint for the expected total number of flows.
     #[inline]
     pub fn take(
         self
@@ -3548,15 +3545,14 @@ where
     ///
     /// - `resolve`: The default resolver configuration.
     ///
-    /// - `session_authn`: The default session authenticator
-    ///   configuration.
+    /// - `session_authn`: The default session authenticator configuration.
     ///
-    /// - `flows_params`: The default
-    ///   [`Flows`](crate::far::flows::Flows) creation parameters.
+    /// - `flows_params`: The default [`Flows`](crate::far::flows::Flows)
+    ///   creation parameters.
     ///
     /// - `xfrm_params`: The default
-    ///   [`DatagramXfrm`](constellation_common::net::DatagramXfrm)
-    ///   creation parameters.
+    ///   [`DatagramXfrm`](constellation_common::net::DatagramXfrm) creation
+    ///   parameters.
     ///
     /// - `encoder`: The default encoder configuration.
     ///
@@ -3564,8 +3560,8 @@ where
     ///
     /// - `retry`: The default retry configuration.
     ///
-    /// - `flows_size_hint`: The default size hint for the expected
-    ///   total number of flows.
+    /// - `flows_size_hint`: The default size hint for the expected total number
+    ///   of flows.
     #[inline]
     pub fn new(
         channels: Vec<FarChannelEntryConfig<Channel, AuthN, Xfrm, Enc, Dec>>,
@@ -3653,11 +3649,9 @@ where
     ///
     /// 1. The default session authenticator configuration.
     ///
-    /// 1. The default [`Flows`](crate::far::flows::Flows) creation
-    ///    parameters.
+    /// 1. The default [`Flows`](crate::far::flows::Flows) creation parameters.
     ///
-    /// 1. The default
-    ///    [`DatagramXfrm`](constellation_common::net::DatagramXfrm)
+    /// 1. The default [`DatagramXfrm`](constellation_common::net::DatagramXfrm)
     ///    creation parameters.
     ///
     /// 1. The default encoder configuration.
@@ -3666,8 +3660,7 @@ where
     ///
     /// 1. The default retry configuration.
     ///
-    /// 1. The default size hint for the expected total number of
-    ///    flows.
+    /// 1. The default size hint for the expected total number of flows.
     #[inline]
     pub fn take(
         self
@@ -3850,8 +3843,8 @@ impl FlowsConfig {
     ///
     /// - `num_flows`: Size hint for the total number of flows.
     ///
-    /// - `num_negotiations`: Size hint for the total number of
-    ///   negotiations live at any point.
+    /// - `num_negotiations`: Size hint for the total number of negotiations
+    ///   live at any point.
     #[inline]
     pub fn new(
         msg_size: usize,
@@ -3903,8 +3896,7 @@ impl FlowsConfig {
     ///
     /// 1. Size hint for the total number of flows.
     ///
-    /// 1. Size hint for the total number of negotiations live at any
-    ///    point.
+    /// 1. Size hint for the total number of negotiations live at any point.
     #[inline]
     pub fn take(self) -> (usize, Option<usize>, Option<usize>, Option<usize>) {
         (
@@ -3947,11 +3939,11 @@ where
     ///
     /// - `channels`: The channel configurations.
     ///
-    /// - `default_inbound_authn`: The default inbound session
-    ///   authenticator configuration.
+    /// - `default_inbound_authn`: The default inbound session authenticator
+    ///   configuration.
     ///
-    /// - `default_outbound_authn`: The default outbound session
-    ///   authenticator configuration.
+    /// - `default_outbound_authn`: The default outbound session authenticator
+    ///   configuration.
     ///
     /// - `default_encoder`: The default encoder configuration.
     ///
@@ -3959,8 +3951,8 @@ where
     ///
     /// - `default_retry`: The default retry configuration.
     ///
-    /// - `default_num_sessions`: The default size hint for the
-    ///   expected total number of flows.
+    /// - `default_num_sessions`: The default size hint for the expected total
+    ///   number of flows.
     #[inline]
     pub fn new(
         channels: Vec<
@@ -4044,8 +4036,7 @@ where
     ///
     /// 1. The default retry configuration.
     ///
-    /// 1. The default size hint for the expected total number of
-    ///    flows.
+    /// 1. The default size hint for the expected total number of flows.
     #[inline]
     pub fn take(
         self
@@ -4093,11 +4084,11 @@ where
     ///
     /// - `connect`: The outbound channel configuration.
     ///
-    /// - `inbound_authn`: The channel-specific inbound session
-    ///   authenticator configuration.
+    /// - `inbound_authn`: The channel-specific inbound session authenticator
+    ///   configuration.
     ///
-    /// - `outbound_authn`: The channel-specific outbound session
-    ///   authenticator configuration.
+    /// - `outbound_authn`: The channel-specific outbound session authenticator
+    ///   configuration.
     ///
     /// - `encoder`: The channel-specific encoder configuration.
     ///
@@ -4105,8 +4096,8 @@ where
     ///
     /// - `retry`: The channel-specific retry configuration.
     ///
-    /// - `num_sessions`: The channel-specific size hint for the
-    ///   expected total number of flows.
+    /// - `num_sessions`: The channel-specific size hint for the expected total
+    ///   number of flows.
     #[inline]
     pub fn new(
         id: String,
@@ -4197,11 +4188,9 @@ where
     ///
     /// 1. The outbound channel configuration.
     ///
-    /// 1. The channel-specific inbound session
-    ///    authenticator configuration.
+    /// 1. The channel-specific inbound session authenticator configuration.
     ///
-    /// 1. The channel-specific outbound session
-    ///    authenticator configuration.
+    /// 1. The channel-specific outbound session authenticator configuration.
     ///
     /// 1. The channel-specific encoder configuration.
     ///
@@ -4209,8 +4198,8 @@ where
     ///
     /// 1. The channel-specific retry configuration.
     ///
-    /// 1. The channel-specific size hint for the
-    ///    expected total number of flows.
+    /// 1. The channel-specific size hint for the expected total number of
+    ///    flows.
     #[inline]
     pub fn take(
         self
@@ -4263,8 +4252,7 @@ where
     ///
     /// - `listen`: The inbound channel configuration.
     ///
-    /// - `authn`: The channel-specific session authenticator
-    ///   configuration.
+    /// - `authn`: The channel-specific session authenticator configuration.
     ///
     /// - `encoder`: The channel-specific encoder configuration.
     ///
@@ -4272,8 +4260,8 @@ where
     ///
     /// - `retry`: The channel-specific retry configuration.
     ///
-    /// - `num_sessions`: The channel-specific size hint for the
-    ///   expected total number of flows.
+    /// - `num_sessions`: The channel-specific size hint for the expected total
+    ///   number of flows.
     #[inline]
     pub fn new(
         id: String,
@@ -4356,8 +4344,8 @@ where
     ///
     /// 1. The channel-specific retry configuration.
     ///
-    /// 1. The channel-specific size hint for the expected total
-    ///    number of flows.
+    /// 1. The channel-specific size hint for the expected total number of
+    ///    flows.
     #[inline]
     pub fn take(
         self
@@ -4402,8 +4390,7 @@ where
     ///
     /// - `connect`: The outbound channel configuration.
     ///
-    /// - `authn`: The channel-specific session authenticator
-    ///   configuration.
+    /// - `authn`: The channel-specific session authenticator configuration.
     ///
     /// - `encoder`: The channel-specific encoder configuration.
     ///
@@ -4411,8 +4398,8 @@ where
     ///
     /// - `retry`: The channel-specific retry configuration.
     ///
-    /// - `num_sessions`: The channel-specific size hint for the
-    ///   expected total number of flows.
+    /// - `num_sessions`: The channel-specific size hint for the expected total
+    ///   number of flows.
     #[inline]
     pub fn new(
         id: String,
@@ -4495,8 +4482,8 @@ where
     ///
     /// 1. The channel-specific retry configuration.
     ///
-    /// 1. The channel-specific size hint for the expected total
-    ///    number of flows.
+    /// 1. The channel-specific size hint for the expected total number of
+    ///    flows.
     #[inline]
     pub fn take(
         self
@@ -4592,8 +4579,8 @@ impl ThreadedNSNameCachesConfig {
     ///
     /// # Parameters
     ///
-    /// - `size_hint`: The size hint for the maximum number of names
-    ///   to be resolved.
+    /// - `size_hint`: The size hint for the maximum number of names to be
+    ///   resolved.
     ///
     /// - `renewal`: The interval after which to refresh resolved names.
     ///
@@ -5192,8 +5179,7 @@ impl TCPNearChannelConfigUnsafe {
     ///
     /// # Parameters
     ///
-    /// - `unsafe_allow_ip_addr_creds`: Whether to allow IP address
-    ///   credentials.
+    /// - `unsafe_allow_ip_addr_creds`: Whether to allow IP address credentials.
     #[inline]
     pub fn create(unsafe_allow_ip_addr_creds: bool) -> Self {
         TCPNearChannelConfigUnsafe {
@@ -5629,8 +5615,7 @@ impl<TLS, Underlying> TLSChannelConfig<TLS, Underlying> {
     ///
     /// - `inner`: The underlying channel configuration.
     ///
-    /// - `shutdown_retry`: The retry configuration for shutdown
-    ///   negotiations.
+    /// - `shutdown_retry`: The retry configuration for shutdown negotiations.
     ///
     /// - `shutdown_timeout`: The maximum time for shutdown negotiations.
     #[inline]
@@ -5705,8 +5690,7 @@ impl UDPFarChannelConfigUnsafe {
     ///
     /// # Parameters
     ///
-    /// - `unsafe_allow_ip_addr_creds`: Whether to allow IP address
-    ///   credentials.
+    /// - `unsafe_allow_ip_addr_creds`: Whether to allow IP address credentials.
     #[inline]
     pub fn create(unsafe_allow_ip_addr_creds: bool) -> Self {
         UDPFarChannelConfigUnsafe {

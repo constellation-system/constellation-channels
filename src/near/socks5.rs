@@ -181,12 +181,12 @@ use crate::resolve::cache::NSNameCachesCtx;
 ///   [`UnixNearConnector`](crate::near::unix::UnixNearConnector), which then
 ///   connects to a remote site.
 ///
-/// - **Secure SOCKS5 proxy connection**: connecting to a remote SOCKS5 proxy via a
-///   [`TLSNearConnector`](crate::near::tls::TLSNearConnector).  Note that traffic
-///   is only protected in transit to the proxy using this method, but will be
-///   unencrypted once the proxy forwards it. In order to achieve complete
-///   security, it would be necessary to wrap this connector with a *second*
-///   [`TLSNearConnector`](crate::near::tls::TLSNearConnector).
+/// - **Secure SOCKS5 proxy connection**: connecting to a remote SOCKS5 proxy
+///   via a [`TLSNearConnector`](crate::near::tls::TLSNearConnector).  Note that
+///   traffic is only protected in transit to the proxy using this method, but
+///   will be unencrypted once the proxy forwards it. In order to achieve
+///   complete security, it would be necessary to wrap this connector with a
+///   *second* [`TLSNearConnector`](crate::near::tls::TLSNearConnector).
 ///
 /// - **Double-layer SOCKS5 proxy**: connecting to a remote SOCKS5 proxy via a
 ///   connection made through a *different* SOCKS5 proxy.  This could be

@@ -985,11 +985,9 @@ pub type CompoundNearChannelsBasicAuthNedLargeObjChan<Prin, Hash, HashID> =
 ///
 /// - `OutMsg`: Type of outbound messages.
 ///
-/// - `LargeObjWrapper`: Type of wrapped inbound large object protocol
-///   messages.
+/// - `LargeObjWrapper`: Type of wrapped inbound large object protocol messages.
 ///
-/// - `LargeObjMsgAuth`: Type of large object protocol message
-///   authenticators.
+/// - `LargeObjMsgAuth`: Type of large object protocol message authenticators.
 ///
 /// - `Epochs`: Type of ID generators for epochs.
 ///
@@ -1047,11 +1045,9 @@ pub type NearChannelsLargeObjSelectorPollTypes<
 ///
 /// - `OutMsg`: Type of outbound messages.
 ///
-/// - `LargeObjWrapper`: Type of wrapped inbound large object protocol
-///   messages.
+/// - `LargeObjWrapper`: Type of wrapped inbound large object protocol messages.
 ///
-/// - `LargeObjMsgAuth`: Type of large object protocol message
-///   authenticators.
+/// - `LargeObjMsgAuth`: Type of large object protocol message authenticators.
 ///
 /// - `AuthNChan`: Type of authenticated sessions.
 ///
@@ -1271,11 +1267,9 @@ pub type CompoundNearChannelsDatagramDispatchTypes<
 ///
 /// - `OutMsg`: Type of outbound messages.
 ///
-/// - `LargeObjWrapper`: Type of wrapped inbound large object protocol
-///   messages.
+/// - `LargeObjWrapper`: Type of wrapped inbound large object protocol messages.
 ///
-/// - `LargeObjMsgAuth`: Type of large object protocol message
-///   authenticators.
+/// - `LargeObjMsgAuth`: Type of large object protocol message authenticators.
 ///
 /// - `Epochs`: Type of ID generators for epochs.
 ///
@@ -1333,11 +1327,9 @@ pub type NearChannelsLargeObjDispatchTypes<
 ///
 /// - `OutMsg`: Type of outbound messages.
 ///
-/// - `LargeObjWrapper`: Type of wrapped inbound large object protocol
-///   messages.
+/// - `LargeObjWrapper`: Type of wrapped inbound large object protocol messages.
 ///
-/// - `LargeObjMsgAuth`: Type of large object protocol message
-///   authenticators.
+/// - `LargeObjMsgAuth`: Type of large object protocol message authenticators.
 ///
 /// - `AuthNChan`: Type of authenticated sessions.
 ///
@@ -1559,11 +1551,9 @@ pub type CompoundNearChannelsDatagramMulticastPollTypes<
 ///
 /// - `OutMsg`: Type of outbound messages.
 ///
-/// - `LargeObjWrapper`: Type of wrapped inbound large object protocol
-///   messages.
+/// - `LargeObjWrapper`: Type of wrapped inbound large object protocol messages.
 ///
-/// - `LargeObjMsgAuth`: Type of large object protocol message
-///   authenticators.
+/// - `LargeObjMsgAuth`: Type of large object protocol message authenticators.
 ///
 /// - `Epochs`: Type of ID generators for epochs.
 ///
@@ -1622,11 +1612,9 @@ pub type NearChannelsLargeObjMulticastPollTypes<
 ///
 /// - `OutMsg`: Type of outbound messages.
 ///
-/// - `LargeObjWrapper`: Type of wrapped inbound large object protocol
-///   messages.
+/// - `LargeObjWrapper`: Type of wrapped inbound large object protocol messages.
 ///
-/// - `LargeObjMsgAuth`: Type of large object protocol message
-///   authenticators.
+/// - `LargeObjMsgAuth`: Type of large object protocol message authenticators.
 ///
 /// - `AuthNChan`: Type of authenticated sessions.
 ///
