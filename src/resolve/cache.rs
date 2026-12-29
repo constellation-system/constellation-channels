@@ -38,7 +38,7 @@ use constellation_common::error::ScopedError;
 use constellation_common::retry::Retry;
 use constellation_common::retry::next_retry_definite;
 use constellation_common::shutdown::ShutdownFlag;
-use constellation_common::sync::Notify;
+use constellation_common::notify::Notify;
 use constellation_streams::channels::Channels;
 use constellation_streams::threads::ThreadInnerCtx;
 use constellation_streams::threads::WithTokens;
@@ -712,7 +712,6 @@ impl ThreadedNSNameCaches {
             .map_err(|err| ThreadedNSNameCachesCreateError::IO { err: err })?;
         let waker = Waker::new(poll.registry(), WAKER_TOKEN)
             .map_err(|err| ThreadedNSNameCachesCreateError::IO { err: err })?;
-        let waker = Arc::new(waker);
         let notify = Notify::new(waker);
         let caches = match size_hint {
             Some(size) => Arc::new(RwLock::new(HashMap::with_capacity(size))),

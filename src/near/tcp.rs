@@ -585,7 +585,6 @@ impl NearChannel for TCPResolvingNearConnector {
         token: Token
     ) -> Result<RetryResult<Self::State>, Self::StartError> {
         if self.when < Instant::now() {
-            // XXX correctly deal with error scopes here.
             while let Ok(result) = self.addrs.addr() {
                 let (addr, endpoint, _) = result.take();
 
@@ -617,18 +616,25 @@ impl NearChannel for TCPResolvingNearConnector {
 
                         return Ok(RetryResult::Success((stream, addr)));
                     }
-                    Err(err) => {
-                        info!(target: "tcp-near",
-                              concat!("error connecting to {} ({}): ",
-                                      "{}, trying next address"),
-                              self.endpoint, addr, err);
+                    Err(err) => match err.scope() {
+                        ErrorScope::WouldBlock |
+                        ErrorScope::Shutdown |
+                        ErrorScope::System |
+                        ErrorScope::External |
+                        ErrorScope::Unrecoverable => return Err(err),
+                        _ => {
+                            info!(target: "tcp-near",
+                                  concat!("error connecting to {} ({}): ",
+                                          "{}, trying next address"),
+                                  self.endpoint, addr, err);
 
-                        match self.addrs.failure(&addr, &endpoint) {
-                            Ok(()) => {}
-                            Err(err) => {
-                                warn!(target: "tcp-near",
-                                      "error recording failure for {} ({})",
+                            match self.addrs.failure(&addr, &endpoint) {
+                                Ok(()) => {}
+                                Err(err) => {
+                                    warn!(target: "tcp-near",
+                                          "error recording failure for {} ({})",
                                       addr, err);
+                                }
                             }
                         }
                     }

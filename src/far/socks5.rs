@@ -289,7 +289,7 @@ where
     Datagram: FarChannel {
     peer_addr: PhantomData<PeerAddr>,
     /// The session information, used to create sockets.
-    // XXX This doesn't seem to be set anywhere.
+    // ISSUE 38: This doesn't seem to be set anywhere.
     session: Rc<RefCell<Option<SOCKS5UDPInfo>>>,
     /// The authentication configuration for connecting to the proxy.
     auth: SOCKS5AuthNConfig,

@@ -335,11 +335,14 @@ pub trait FarChannelsTypes: FlowsEntryTypes<Self::Flow> {
     /// [`InnerXfrm`](FarChannelsTypes::InnerXfrm).
     type InnerXfrmCreateParam: Clone + Default;
     /// Type of innermost datagram transform.
-    type InnerXfrm: DatagramXfrmCreate<
-            Addr = Self::ChannelParam,
-            CreateParam = Self::InnerXfrmCreateParam,
+    type InnerXfrm: DatagramXfrm<
             Error = Self::InnerXfrmError
-        >;
+        > + CreateWithParam<Self::InnerXfrmCreateParam,
+                            Config = Self::ChannelParam,
+                            CreateError = Self::InnerXfrmCreateError>;
+    /// Type of errors that can occur creating a
+    /// [`InnerXfrm`](FarChannelsTypes::InnerXfrm).
+    type InnerXfrmCreateError: Debug + Display + ScopedError;
     /// Type of errors that can occur during datagram tranformation with
     /// [`InnerXfrm`](FarChannelsTypes::InnerXfrm).
     type InnerXfrmError: Debug + Display + ScopedError;
@@ -485,9 +488,9 @@ pub struct CompoundFarChannelsTypes<
     AuthN::Config: Clone,
     AuthN::NegotiateError: ScopedError,
     Unix: DatagramXfrm<LocalAddr = UnixSocketPath, PeerAddr = UnixSocketPath>
-        + DatagramXfrmCreate<Addr = UnixSocketPath>,
+        + DatagramXfrmCreate,
     UDP: DatagramXfrm<LocalAddr = SocketAddr, PeerAddr = SocketAddr>
-        + DatagramXfrmCreate<Addr = SocketAddr>,
+        + DatagramXfrmCreate,
     Unix::CreateParam: Clone + Default,
     UDP::CreateParam: Clone + Default,
     Unix::Error: ScopedError,
@@ -578,7 +581,8 @@ pub type FarChannelsDatagramSelectorPollTypes<
                         <Types as FarChannelsTypes>::InboundNegoCreateError,
                         <Types as FarChannelsTypes>::OutboundNegoCreateError
                     >,
-                    <Types as FarChannelsTypes>::WrapError
+                    <Types as FarChannelsTypes>::WrapError,
+                    <Types as FarChannelsTypes>::InnerXfrmCreateError
                 >
             >
         >,
@@ -827,7 +831,8 @@ pub type FarChannelsLargeObjSelectorPollTypes<
                         <Types as FarChannelsTypes>::InboundNegoCreateError,
                         <Types as FarChannelsTypes>::OutboundNegoCreateError
                     >,
-                    <Types as FarChannelsTypes>::WrapError
+                    <Types as FarChannelsTypes>::WrapError,
+                    <Types as FarChannelsTypes>::InnerXfrmCreateError
                 >
             >
         >,
@@ -985,7 +990,8 @@ pub type FarChannelsDatagramDispatchTypes<
                         <Types as FarChannelsTypes>::InboundNegoCreateError,
                         <Types as FarChannelsTypes>::OutboundNegoCreateError
                     >,
-                    <Types as FarChannelsTypes>::WrapError
+                    <Types as FarChannelsTypes>::WrapError,
+                    <Types as FarChannelsTypes>::InnerXfrmCreateError
                 >
             >
         >,
@@ -1143,7 +1149,8 @@ pub type FarChannelsLargeObjDispatchTypes<
                         <Types as FarChannelsTypes>::InboundNegoCreateError,
                         <Types as FarChannelsTypes>::OutboundNegoCreateError
                     >,
-                    <Types as FarChannelsTypes>::WrapError
+                    <Types as FarChannelsTypes>::WrapError,
+                    <Types as FarChannelsTypes>::InnerXfrmCreateError
                 >
             >
         >,
@@ -1301,7 +1308,8 @@ pub type FarChannelsDatagramMulticastPollTypes<
                         <Types as FarChannelsTypes>::InboundNegoCreateError,
                         <Types as FarChannelsTypes>::OutboundNegoCreateError
                     >,
-                    <Types as FarChannelsTypes>::WrapError
+                    <Types as FarChannelsTypes>::WrapError,
+                    <Types as FarChannelsTypes>::InnerXfrmCreateError
                 >
             >
         >,
@@ -1459,7 +1467,8 @@ pub type FarChannelsLargeObjMulticastPollTypes<
                         <Types as FarChannelsTypes>::InboundNegoCreateError,
                         <Types as FarChannelsTypes>::OutboundNegoCreateError
                     >,
-                    <Types as FarChannelsTypes>::WrapError
+                    <Types as FarChannelsTypes>::WrapError,
+                    <Types as FarChannelsTypes>::InnerXfrmCreateError
                 >
             >
         >,
@@ -1593,9 +1602,9 @@ where
     AuthN::Config: Clone,
     AuthN::NegotiateError: ScopedError,
     Unix: DatagramXfrm<LocalAddr = UnixSocketPath, PeerAddr = UnixSocketPath>
-        + DatagramXfrmCreate<Addr = UnixSocketPath>,
+        + DatagramXfrmCreate,
     UDP: DatagramXfrm<LocalAddr = SocketAddr, PeerAddr = SocketAddr>
-        + DatagramXfrmCreate<Addr = SocketAddr>,
+        + DatagramXfrmCreate,
     Unix::CreateParam: Clone + Default,
     UDP::CreateParam: Clone + Default,
     Unix::Error: ScopedError,
@@ -1668,9 +1677,9 @@ where
     AuthN::Config: Clone,
     AuthN::NegotiateError: ScopedError,
     Unix: DatagramXfrm<LocalAddr = UnixSocketPath, PeerAddr = UnixSocketPath>
-        + DatagramXfrmCreate<Addr = UnixSocketPath>,
+        + DatagramXfrmCreate,
     UDP: DatagramXfrm<LocalAddr = SocketAddr, PeerAddr = SocketAddr>
-        + DatagramXfrmCreate<Addr = SocketAddr>,
+        + DatagramXfrmCreate,
     Unix::CreateParam: Clone + Default,
     UDP::CreateParam: Clone + Default,
     Unix::Error: ScopedError,
@@ -1730,9 +1739,9 @@ where
     AuthN::Config: Clone,
     AuthN::NegotiateError: ScopedError,
     Unix: DatagramXfrm<LocalAddr = UnixSocketPath, PeerAddr = UnixSocketPath>
-        + DatagramXfrmCreate<Addr = UnixSocketPath>,
+        + DatagramXfrmCreate,
     UDP: DatagramXfrm<LocalAddr = SocketAddr, PeerAddr = SocketAddr>
-        + DatagramXfrmCreate<Addr = SocketAddr>,
+        + DatagramXfrmCreate,
     Unix::CreateParam: Clone + Default,
     UDP::CreateParam: Clone + Default,
     Unix::Error: ScopedError,
@@ -1793,9 +1802,9 @@ where
     AuthN::Config: Clone,
     AuthN::NegotiateError: ScopedError,
     Unix: DatagramXfrm<LocalAddr = UnixSocketPath, PeerAddr = UnixSocketPath>
-        + DatagramXfrmCreate<Addr = UnixSocketPath>,
+        + DatagramXfrmCreate,
     UDP: DatagramXfrm<LocalAddr = SocketAddr, PeerAddr = SocketAddr>
-        + DatagramXfrmCreate<Addr = SocketAddr>,
+        + DatagramXfrmCreate,
     Unix::CreateParam: Clone + Default,
     UDP::CreateParam: Clone + Default,
     Unix::Error: ScopedError,
@@ -1882,9 +1891,9 @@ where
     AuthN::Config: Clone,
     AuthN::NegotiateError: ScopedError,
     Unix: DatagramXfrm<LocalAddr = UnixSocketPath, PeerAddr = UnixSocketPath>
-        + DatagramXfrmCreate<Addr = UnixSocketPath>,
+        + DatagramXfrmCreate,
     UDP: DatagramXfrm<LocalAddr = SocketAddr, PeerAddr = SocketAddr>
-        + DatagramXfrmCreate<Addr = SocketAddr>,
+        + DatagramXfrmCreate,
     Unix::CreateParam: Clone + Default,
     UDP::CreateParam: Clone + Default,
     Unix::Error: ScopedError,
@@ -1958,9 +1967,9 @@ where
     AuthN::Config: Clone,
     AuthN::NegotiateError: ScopedError,
     Unix: DatagramXfrm<LocalAddr = UnixSocketPath, PeerAddr = UnixSocketPath>
-        + DatagramXfrmCreate<Addr = UnixSocketPath>,
+        + DatagramXfrmCreate<Config = UnixSocketPath, CreateError = Infallible>,
     UDP: DatagramXfrm<LocalAddr = SocketAddr, PeerAddr = SocketAddr>
-        + DatagramXfrmCreate<Addr = SocketAddr>,
+        + DatagramXfrmCreate<Config = SocketAddr, CreateError = Infallible>,
     Unix::CreateParam: Clone + Default,
     UDP::CreateParam: Clone + Default,
     Unix::Error: ScopedError,
@@ -1981,6 +1990,7 @@ where
     type InnerXfrm = CompoundFarChannelXfrm<Unix, UDP>;
     type InnerXfrmCreateParam =
         CompoundXfrmCreateParam<Unix::CreateParam, UDP::CreateParam>;
+    type InnerXfrmCreateError = Infallible;
     type InnerXfrmError =
         CompoundFarChannelXfrmWrapError<Unix::Error, UDP::Error>;
     type OutboundNegoCreateError = CompoundOutboundNegoError;

@@ -105,7 +105,9 @@ pub enum TLSSessionCreateError<Session, Channel> {
     /// Error creating the session-level parameters.
     Session { error: Session },
     /// Error creating the underlying channel.
-    Channel { error: Channel }
+    Channel { error: Channel },
+    /// No verification domain could be determined.
+    NoDomain
 }
 
 /// Server side of a Transport-Layer Security (TLS) near channel.
@@ -548,7 +550,6 @@ where
             TLSNegotiateError::TLS { mut err, .. } => {
                 registry.deregister(err.get_mut())
             }
-            // XXX Figure out if we need to deregister for SetupFailures.
             TLSNegotiateError::SetupError { .. } |
             TLSNegotiateError::BadSplit => Ok(())
         }
@@ -882,7 +883,6 @@ where
             TLSNegotiateError::TLS { mut err, .. } => {
                 registry.deregister(err.get_mut())
             }
-            // XXX Figure out if we need to deregister for SetupFailures.
             TLSNegotiateError::SetupError { .. } |
             TLSNegotiateError::BadSplit => Ok(())
         }
@@ -925,13 +925,12 @@ where
                 Some(idx) => {
                     let (_, domain) = name.split_at(idx);
 
-                    String::from(domain)
+                    Ok(String::from(domain))
                 }
-                None => String::new()
+                None => Err(TLSSessionCreateError::NoDomain)
             },
-            // XXX This should probably produce an error.
-            IPEndpointAddr::Addr(_) => String::new()
-        };
+            IPEndpointAddr::Addr(_) => Err(TLSSessionCreateError::NoDomain)
+        }?;
         let inner = Conn::create(caches, endpoint)
             .map_err(|err| TLSSessionCreateError::Channel { error: err })?;
 
@@ -992,13 +991,12 @@ where
                 Some(idx) => {
                     let (_, domain) = name.split_at(idx);
 
-                    String::from(domain)
+                    Ok(String::from(domain))
                 }
-                None => String::new()
+                None => Err(TLSSessionCreateError::NoDomain)
             },
-            // XXX This should probably produce an error.
-            IPEndpointAddr::Addr(_) => String::new()
-        };
+            IPEndpointAddr::Addr(_) => Err(TLSSessionCreateError::NoDomain)
+        }?;
         let inner = Conn::create_with_endpoint(caches, config, endpoint, inner)
             .map_err(|err| TLSSessionCreateError::Channel { error: err })?;
 
@@ -1334,10 +1332,8 @@ impl Display for TLSCreateError {
             TLSCreateError::TLS { error } => write!(f, "{}", error),
             TLSCreateError::NoName => write!(
                 f,
-                concat!(
-                    "non-IP endpoint for TLS connector ",
-                    "and no verify-endpoint provided"
-                )
+                "non-IP endpoint for TLS connector and no verify-endpoint \
+                 provided"
             )
         }
     }
@@ -1370,7 +1366,8 @@ where
     fn scope(&self) -> ErrorScope {
         match self {
             TLSSessionCreateError::Session { error } => error.scope(),
-            TLSSessionCreateError::Channel { error } => error.scope()
+            TLSSessionCreateError::Channel { error } => error.scope(),
+            TLSSessionCreateError::NoDomain => ErrorScope::External
         }
     }
 }
@@ -1386,7 +1383,9 @@ where
     ) -> Result<(), std::fmt::Error> {
         match self {
             TLSSessionCreateError::Session { error } => error.fmt(f),
-            TLSSessionCreateError::Channel { error } => error.fmt(f)
+            TLSSessionCreateError::Channel { error } => error.fmt(f),
+            TLSSessionCreateError::NoDomain =>
+                write!(f, "verification domain name could not be determined")
         }
     }
 }

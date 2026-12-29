@@ -1008,13 +1008,12 @@ where
                 Some(idx) => {
                     let (_, domain) = name.split_at(idx);
 
-                    String::from(domain)
+                    Ok(String::from(domain))
                 }
-                None => String::new()
+                None => Err(TLSStartError::NoDomain)
             },
-            // XXX This should probably produce an error.
-            IPEndpointAddr::Addr(_) => String::new()
-        };
+            IPEndpointAddr::Addr(_) => Err(TLSStartError::NoDomain)
+        }?;
 
         Ok(DTLSOutboundNegotiatorState {
             connector: connector,

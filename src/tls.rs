@@ -102,8 +102,7 @@ where
         nretries: usize,
         /// When to send the next message.
         when: Instant
-    } /* XXX This does not shut down the inner stream, due to a
-       * limitation in the OpenSSL bindings library. */
+    }
 }
 
 /// Errors that can occur during TLS session negotiation.
@@ -126,10 +125,21 @@ pub enum TLSShutdownError<Inner> {
     Timeout
 }
 
+/// Errors that can occur establishing a TLS session.
 #[derive(Debug)]
 pub enum TLSStartError<Inner, TLS> {
-    Inner { err: Inner },
-    TLS { err: TLS }
+    /// Error occurred establishing the underlying session.
+    Inner {
+        /// The error that occurred establishing the underlying session.
+        err: Inner
+    },
+    /// Error occurred establishing the TLS session.
+    TLS {
+        /// The error that occurred establishing the TLS session.
+        err: TLS
+    },
+    /// No verification domain could be determined.
+    NoDomain
 }
 
 impl<Stream, Inner, Value> TLSShutdownNegotiator<Stream, Inner, Value>
@@ -209,7 +219,7 @@ where
                       "TLS session with {} shut down successfully",
                       addr);
 
-                // XXX Need to shut down the inner stream here, but
+                // ISSUE 32: Need to shut down the inner stream here, but
                 // we'd need to deconstruct the SSL stream to do that.
                 //
                 // Ok(self.inner.negotiate(state.inner)?
@@ -282,7 +292,7 @@ where
                           "TLS session with {} shut down successfully",
                           addr);
 
-                    // XXX Need to shut down the inner stream here, but
+                    // ISSUE 32: Need to shut down the inner stream here, but
                     // we'd need to deconstruct the SSL stream to do that.
                     //
                     // Ok(self.inner.negotiate(state.inner)?
@@ -472,7 +482,8 @@ where
     fn scope(&self) -> ErrorScope {
         match self {
             TLSStartError::Inner { err } => err.scope(),
-            TLSStartError::TLS { err } => err.scope()
+            TLSStartError::TLS { err } => err.scope(),
+            TLSStartError::NoDomain => ErrorScope::External
         }
     }
 }
@@ -507,7 +518,9 @@ where
     ) -> Result<(), std::fmt::Error> {
         match self {
             TLSStartError::Inner { err } => err.fmt(f),
-            TLSStartError::TLS { err } => err.fmt(f)
+            TLSStartError::TLS { err } => err.fmt(f),
+            TLSStartError::NoDomain =>
+                write!(f, "verification domain name could not be determined")
         }
     }
 }

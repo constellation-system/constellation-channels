@@ -117,7 +117,9 @@
 //! dealing with these issues.  It is intended to be used as a
 //! component in a protocol-level solution to the problem of multiple
 //! addresses.
+
 use std::cmp::Ordering;
+use std::convert::Infallible;
 use std::convert::TryFrom;
 use std::fmt::Display;
 use std::fmt::Error;
@@ -127,6 +129,7 @@ use std::net::SocketAddr;
 use std::thread::sleep;
 use std::time::Instant;
 
+use constellation_common::config::Create;
 use constellation_common::error::ErrorScope;
 use constellation_common::error::ScopedError;
 use constellation_common::net::IPEndpoint;
@@ -504,18 +507,21 @@ where
     }
 }
 
-impl History for AddrsHistory {
+impl Create for AddrsHistory {
     type Config = ();
+    type CreateError = Infallible;
 
     #[inline]
-    fn new(_config: &()) -> Self {
-        AddrsHistory {
+    fn create(_config: ()) -> Result<Self, Infallible> {
+        Ok(AddrsHistory {
             nretries: 0,
             nsuccesses: 0,
             nfailures: 0
-        }
+        })
     }
+}
 
+impl History for AddrsHistory {
     #[inline]
     fn success(
         &mut self,

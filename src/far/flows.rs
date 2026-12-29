@@ -147,13 +147,13 @@ where
     /// Xfrm used to unwrap messages.
     xfrm: Rc<RefCell<Xfrm>>,
     /// Outgoing message buffer.
+    // ISSUE 39: The VecDeque should eventually get replaced by a proper
+    // ring-buffer, to minimize allocation
     outbuf: Rc<RefCell<VecDeque<(Sock::Addr, Vec<u8>)>>>,
     /// Table holding existing flows.
-    // XXX The VecDeque should eventually get replaced by a proper
-    // ring-buffer, to minimize allocation
     msgbufs: HashMap<Xfrm::PeerAddr, Weak<RefCell<MsgBuf>>>,
     /// Table of negotiator threads.
-    // XXX Add mechanism for expiring stale negotiation states.
+    // ISSUE 40: Add mechanism for expiring stale negotiation states.
     pending: HashMap<
         Xfrm::PeerAddr,
         PendingEntry<InboundNego::Pending, OutboundNego::Pending>

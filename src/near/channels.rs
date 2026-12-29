@@ -89,6 +89,7 @@ use mio::Token;
 use mio::event::Source;
 
 use crate::channels::ShutdownError;
+use crate::channels::UnsafeModeCtx;
 use crate::config::NearChannelEntryConfig;
 use crate::config::NearChannelsConfig;
 use crate::near::NearChannel;
@@ -166,8 +167,6 @@ where
     ///
     /// This is allowed to be `None`, if no session currently exists.
     state: Option<SessionNegoState<Types>>,
-    // XXX Replace this retry information with a standard type in
-    // common.
     /// Number of retries.
     nretries: usize,
     /// When to retry next.
@@ -5193,7 +5192,7 @@ impl<I> FusedIterator for NearChannelsParamsIter<I> where
 impl<'a, Ctx, Types> CreateWithParam<&'a mut Ctx> for NearChannels<Types>
 where
     Types: NearDuplexNegoTypes,
-    Ctx: NSNameCachesCtx + RegistryCtx + TokensCtx
+    Ctx: NSNameCachesCtx + RegistryCtx + TokensCtx + UnsafeModeCtx
 {
     type Config = NearChannelsConfig<
         Types::InConfig,
@@ -5262,10 +5261,12 @@ where
                           "creating outbound near channel \"{}\"",
                           name);
 
-                    // XXX have context carry parameters such as unsafe options.
-                    let authn = Types::OutAuthN::create(authn, true).map_err(
-                        |err| NearChannelsCreateError::OutAuth { err: err }
-                    )?;
+                    let authn = Types::OutAuthN::create(
+                        authn, ctx.unsafe_mode()
+                    )
+                        .map_err(
+                            |err| NearChannelsCreateError::OutAuth { err: err }
+                        )?;
                     let channel = match nsessions {
                         Some(nsessions) => {
                             ChannelEntry::outbound_with_capacity(
@@ -5308,9 +5309,9 @@ where
                           "creating inbound near channel \"{}\"",
                           name);
 
-                    // XXX have context carry parameters such as unsafe options.
                     let authn =
-                        Types::InAuthN::create(authn, true).map_err(|err| {
+                        Types::InAuthN::create(authn, ctx.unsafe_mode())
+                        .map_err(|err| {
                             NearChannelsCreateError::InAuth { err: err }
                         })?;
                     let mut acceptor = Types::InChannel::create(ctx, listen)
@@ -5376,13 +5377,15 @@ where
                           "creating duplex near channel \"{}\"",
                           name);
 
-                    // XXX have context carry parameters such as unsafe options.
-                    let out_authn = Types::OutAuthN::create(out_authn, true)
+                    let out_authn = Types::OutAuthN::create(
+                        out_authn, ctx.unsafe_mode()
+                    )
                         .map_err(|err| NearChannelsCreateError::OutAuth {
                             err: err
                         })?;
-                    // XXX have context carry parameters such as unsafe options.
-                    let in_authn = Types::InAuthN::create(in_authn, true)
+                    let in_authn = Types::InAuthN::create(
+                        in_authn, ctx.unsafe_mode()
+                    )
                         .map_err(|err| NearChannelsCreateError::InAuth {
                             err: err
                         })?;

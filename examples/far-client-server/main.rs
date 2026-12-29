@@ -40,7 +40,7 @@ use constellation_channels::far::udp::UDPDatagramXfrm;
 use constellation_channels::far::unix::UnixDatagramXfrm;
 use constellation_channels::resolve::cache::NSNameCachesCtx;
 use constellation_channels::resolve::cache::SharedNSNameCaches;
-use constellation_common::net::DatagramXfrmCreate;
+use constellation_common::config::CreateWithParam;
 use constellation_common::retry::RetryResult;
 use constellation_common::unix::UnixSocketPath;
 use constellation_streams::threads::Tokens;
@@ -134,7 +134,8 @@ fn server(conf: &str) {
     let xfrm: CompoundFarChannelXfrm<
         UnixDatagramXfrm<UnixSocketPath>,
         UDPDatagramXfrm<SocketAddr>
-    > = CompoundFarChannelXfrm::create(&param, &create_param);
+    > = CompoundFarChannelXfrm::create(param.clone(), create_param)
+        .expect("Expected success");
     let mut flows = listener
         .flows(config, param, xfrm)
         .expect("Expected success");
@@ -214,7 +215,8 @@ fn client(
     let xfrm: CompoundFarChannelXfrm<
         UnixDatagramXfrm<UnixSocketPath>,
         UDPDatagramXfrm<SocketAddr>
-    > = CompoundFarChannelXfrm::create(&param, &create_param);
+    > = CompoundFarChannelXfrm::create(param.clone(), create_param)
+        .expect("Expected success");
     let mut flows = conn.flows(config, param, xfrm).expect("Expected success");
     let token = Token(0);
 

@@ -23,6 +23,13 @@ use std::io::Error;
 use constellation_common::error::ErrorScope;
 use constellation_common::error::ScopedError;
 
+/// Trait for contexts that carry information about whether to allow
+/// unsafe credentials.
+pub trait UnsafeModeCtx {
+    /// Whether to allow unsafe configuration options.
+    fn unsafe_mode(&self) -> bool;
+}
+
 #[derive(Debug)]
 pub enum SessionNegoToAuthError<AuthN, Start> {
     /// An error occurred during authentication negotiations.

@@ -44,7 +44,7 @@ use constellation_channels::far::flows::write_one;
 use constellation_channels::far::udp::UDPDatagramXfrm;
 use constellation_channels::far::unix::UnixDatagramXfrm;
 use constellation_channels::resolve::cache::SharedNSNameCaches;
-use constellation_common::net::DatagramXfrmCreate;
+use constellation_common::config::CreateWithParam;
 use constellation_common::net::IPEndpointAddr;
 use constellation_common::retry::RetryResult;
 use constellation_common::unix::UnixSocketPath;
@@ -140,7 +140,8 @@ fn test_compound_dtls_unix() {
         let xfrm: CompoundFarChannelXfrm<
             UnixDatagramXfrm<UnixSocketPath>,
             UDPDatagramXfrm<SocketAddr>
-        > = CompoundFarChannelXfrm::create(&param, &create_param);
+        > = CompoundFarChannelXfrm::create(param.clone(), create_param)
+            .expect("Expeccted success");
         let mut flows = listener
             .flows(config, param, xfrm)
             .expect("Expected success");
@@ -221,7 +222,8 @@ fn test_compound_dtls_unix() {
         let xfrm: CompoundFarChannelXfrm<
             UnixDatagramXfrm<UnixSocketPath>,
             UDPDatagramXfrm<SocketAddr>
-        > = CompoundFarChannelXfrm::create(&param, &create_param);
+        > = CompoundFarChannelXfrm::create(param.clone(), create_param)
+            .expect("Expeccted success");
         let mut flows =
             conn.flows(config, param, xfrm).expect("Expected success");
         let token = Token(0);
@@ -356,7 +358,8 @@ fn test_compound_dtls_udp() {
         let xfrm: CompoundFarChannelXfrm<
             UnixDatagramXfrm<UnixSocketPath>,
             UDPDatagramXfrm<SocketAddr>
-        > = CompoundFarChannelXfrm::create(&param, &create_param);
+        > = CompoundFarChannelXfrm::create(param.clone(), create_param)
+            .expect("Expeccted success");
         let mut flows = listener
             .flows(config, param, xfrm)
             .expect("Expected success");
@@ -438,7 +441,8 @@ fn test_compound_dtls_udp() {
         let xfrm: CompoundFarChannelXfrm<
             UnixDatagramXfrm<UnixSocketPath>,
             UDPDatagramXfrm<SocketAddr>
-        > = CompoundFarChannelXfrm::create(&param, &create_param);
+        > = CompoundFarChannelXfrm::create(param.clone(), create_param)
+            .expect("Expeccted success");
         let mut flows =
             conn.flows(config, param, xfrm).expect("Expected success");
         let token = Token(0);
@@ -603,7 +607,8 @@ fn test_compound_dtls_double() {
         let xfrm: CompoundFarChannelXfrm<
             UnixDatagramXfrm<UnixSocketPath>,
             UDPDatagramXfrm<SocketAddr>
-        > = CompoundFarChannelXfrm::create(&param, &create_param);
+        > = CompoundFarChannelXfrm::create(param.clone(), create_param)
+            .expect("Expeccted success");
         let mut flows = listener
             .flows(config, param, xfrm)
             .expect("Expected success");
@@ -687,7 +692,8 @@ fn test_compound_dtls_double() {
         let xfrm: CompoundFarChannelXfrm<
             UnixDatagramXfrm<UnixSocketPath>,
             UDPDatagramXfrm<SocketAddr>
-        > = CompoundFarChannelXfrm::create(&param, &create_param);
+        > = CompoundFarChannelXfrm::create(param.clone(), create_param)
+            .expect("Expeccted success");
         let mut flows =
             conn.flows(config, param, xfrm).expect("Expected success");
         let token = Token(0);

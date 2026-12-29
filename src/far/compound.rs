@@ -43,6 +43,7 @@ use constellation_auth::cred::Credentials;
 use constellation_auth::cred::NullCred;
 #[cfg(feature = "tls")]
 use constellation_auth::cred::SSLCred;
+use constellation_common::config::CreateWithParam;
 use constellation_common::error::ErrorScope;
 use constellation_common::error::ScopedError;
 use constellation_common::net::DatagramXfrm;
@@ -1952,40 +1953,71 @@ where
     }
 }
 
-impl<Unix, UDP> DatagramXfrmCreate for CompoundFarChannelXfrm<Unix, UDP>
+impl<Unix, UnixParam, UDP, UDPParam>
+    CreateWithParam<CompoundXfrmCreateParam<UnixParam, UDPParam>>
+    for CompoundFarChannelXfrm<Unix, UDP>
 where
     Unix: DatagramXfrm<LocalAddr = UnixSocketPath, PeerAddr = UnixSocketPath>
-        + DatagramXfrmCreate<Addr = UnixSocketPath>,
+        + CreateWithParam<UnixParam,
+                          Config = UnixSocketPath,
+                          CreateError = Infallible>,
     UDP: DatagramXfrm<LocalAddr = SocketAddr, PeerAddr = SocketAddr>
-        + DatagramXfrmCreate<Addr = SocketAddr>
+        + CreateWithParam<UDPParam,
+                          Config = SocketAddr,
+                          CreateError = Infallible>,
+    UnixParam: Clone,
+    UDPParam: Clone
 {
-    type Addr = CompoundFarChannelParam;
-    type CreateParam =
-        CompoundXfrmCreateParam<Unix::CreateParam, UDP::CreateParam>;
+    type Config = CompoundFarChannelParam;
+    type CreateError = Infallible;
 
     #[inline]
     fn create(
-        addr: &CompoundFarChannelParam,
-        param: &Self::CreateParam
-    ) -> Self {
+        addr: CompoundFarChannelParam,
+        param: CompoundXfrmCreateParam<UnixParam, UDPParam>
+    ) -> Result<Self, Infallible> {
         match addr {
             CompoundFarChannelParam::Unix { unix } => {
-                CompoundFarChannelXfrm::Unix {
-                    unix: Unix::create(unix, param.unix())
-                }
+                let Ok(unix) = Unix::create(unix, param.unix().clone());
+
+                Ok(CompoundFarChannelXfrm::Unix { unix: unix })
             }
             CompoundFarChannelParam::IP {
                 ip: CompoundFarIPChannelParam::UDP { udp }
-            } => CompoundFarChannelXfrm::IP {
-                ip: CompoundFarIPChannelXfrm::UDP {
-                    udp: UDP::create(udp, param.udp())
-                }
+            } => {
+                let Ok(udp) = UDP::create(udp, param.udp().clone());
+
+                Ok(CompoundFarChannelXfrm::IP {
+                    ip: CompoundFarIPChannelXfrm::UDP { udp: udp }
+                })
             },
             CompoundFarChannelParam::IP {
                 ip: CompoundFarIPChannelParam::SOCKS5 { socks5 }
-            } => CompoundFarChannelXfrm::create(socks5.inner(), param)
+            } => {
+                CompoundFarChannelXfrm::create(socks5.inner().clone(), param)
+            }
         }
     }
+}
+
+impl<Unix, UDP> DatagramXfrmCreate
+    for CompoundFarChannelXfrm<Unix, UDP>
+where
+    Unix: DatagramXfrm<LocalAddr = UnixSocketPath, PeerAddr = UnixSocketPath>
+        + CreateWithParam<Unix::CreateParam,
+                          Config = UnixSocketPath,
+                          CreateError = Infallible>
+        + DatagramXfrmCreate,
+    UDP: DatagramXfrm<LocalAddr = SocketAddr, PeerAddr = SocketAddr>
+        + CreateWithParam<UDP::CreateParam,
+                          Config = SocketAddr,
+                          CreateError = Infallible>
+        + DatagramXfrmCreate,
+    Unix::CreateParam: Clone,
+    UDP::CreateParam: Clone,
+{
+    type CreateParam = CompoundXfrmCreateParam<Unix::CreateParam,
+                                               UDP::CreateParam>;
 }
 
 impl<Unix, UDP> DatagramXfrmCreateParam for CompoundFarIPChannelXfrm<Unix, UDP>
@@ -2297,7 +2329,8 @@ impl Receiver for CompoundFarIPChannelSocket {
     }
 }
 
-// XXX The enums here are messy and overlapping, and need to be refactored.
+// ISSUE 37: The enums here are messy and overlapping, and need to be
+// refactored.
 impl TryFrom<CompoundFarChannelSessionCred> for BasicCred {
     type Error = CompoundFarChannelSessionCredToBasicCredError;
 
