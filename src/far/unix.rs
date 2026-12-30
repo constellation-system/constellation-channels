@@ -66,6 +66,7 @@ use std::marker::PhantomData;
 use std::ops::Deref;
 use std::ops::DerefMut;
 
+use constellation_common::config::CreateWithParam;
 use constellation_common::net::DatagramXfrm;
 use constellation_common::net::DatagramXfrmCreate;
 use constellation_common::net::IPEndpoint;
@@ -224,22 +225,31 @@ where
     }
 }
 
+impl<Addr, Param> CreateWithParam<Param> for UnixDatagramXfrm<Addr>
+where
+    UnixSocketPath: TryFrom<Addr>,
+    <UnixSocketPath as TryFrom<Addr>>::Error: Debug + Display,
+    Addr: Clone + Debug + Display + Eq + Hash + From<UnixSocketPath> + Send
+{
+    type Config = UnixSocketPath;
+    type CreateError = Infallible;
+
+    #[inline]
+    fn create(
+        _addr: UnixSocketPath,
+        _param: Param
+    ) -> Result<Self, Infallible> {
+        Ok(UnixDatagramXfrm::default())
+    }
+}
+
 impl<Addr> DatagramXfrmCreate for UnixDatagramXfrm<Addr>
 where
     UnixSocketPath: TryFrom<Addr>,
     <UnixSocketPath as TryFrom<Addr>>::Error: Debug + Display,
     Addr: Clone + Debug + Display + Eq + Hash + From<UnixSocketPath> + Send
 {
-    type Addr = UnixSocketPath;
     type CreateParam = ();
-
-    #[inline]
-    fn create(
-        _addr: &UnixSocketPath,
-        _param: &()
-    ) -> Self {
-        UnixDatagramXfrm::default()
-    }
 }
 
 impl FarChannel for UnixFarChannel {

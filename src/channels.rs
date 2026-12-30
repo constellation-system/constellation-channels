@@ -22,6 +22,14 @@ use std::io::Error;
 
 use constellation_common::error::ErrorScope;
 use constellation_common::error::ScopedError;
+use constellation_streams::threads::ThreadInnerCtx;
+
+/// Trait for contexts that carry information about whether to allow
+/// unsafe credentials.
+pub trait UnsafeModeCtx {
+    /// Whether to allow unsafe configuration options.
+    fn unsafe_mode(&self) -> bool;
+}
 
 #[derive(Debug)]
 pub enum SessionNegoToAuthError<AuthN, Start> {
@@ -58,6 +66,16 @@ pub enum WithShutdownError<Inner, Start, Negotiate> {
     },
     Inner {
         err: Inner
+    }
+}
+
+impl<Ctx> UnsafeModeCtx for ThreadInnerCtx<Ctx>
+where
+    Ctx: UnsafeModeCtx
+{
+    #[inline]
+    fn unsafe_mode(&self) -> bool {
+        self.inner().unsafe_mode()
     }
 }
 

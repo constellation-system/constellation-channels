@@ -46,7 +46,6 @@ use constellation_common::config::Create;
 use constellation_common::config::CreateWithParam;
 use constellation_common::error::ErrorScope;
 use constellation_common::error::ScopedError;
-use constellation_common::net::DatagramXfrmCreate;
 use constellation_common::net::IPEndpoint;
 use constellation_common::net::Negotiator;
 use constellation_common::net::NegotiatorResult;
@@ -80,6 +79,7 @@ use mio::event::Source;
 
 use crate::addrs::SocketAddrPolicy;
 use crate::channels::ShutdownError;
+use crate::channels::UnsafeModeCtx;
 use crate::channels::WithShutdownError;
 use crate::config::AddrsConfig;
 use crate::config::FarChannelsConfig;
@@ -112,7 +112,6 @@ pub struct FarChannelID(usize);
 /// This is used to store current negotiation states, and advance
 /// them.  This differs slightly from the near channel version,
 /// because session negotiations happen internally in [`Flows`].
-// XXX Collapse this into SessionState
 enum SessionNegoState<AuthPending> {
     /// Session negotiation is pending.
     ///
@@ -150,7 +149,6 @@ where
 }
 
 /// Retry information for a given possible [`Flows`] instance.
-// XXX Move this out to common.
 struct FlowsRetry {
     /// Current number of failures.
     nfailures: usize,
@@ -318,7 +316,7 @@ where
 
 /// Errors that can occur refreshing name caches and updating entries.
 #[derive(Debug)]
-pub enum FarChannelsRefreshError<Flows, Wrap> {
+pub enum FarChannelsRefreshError<Flows, Wrap, Xfrm> {
     /// Error refreshing name cache entries.
     NameCaches {
         /// The error that occurred refreshing the name caches.
@@ -338,6 +336,11 @@ pub enum FarChannelsRefreshError<Flows, Wrap> {
     IO {
         /// The low-level I/O error that occurred.
         err: Error
+    },
+    /// Error occurred creating the [`DatagramXfrm`].
+    Xfrm {
+        /// The error that occurred creating the [`DatagramXfrm`].
+        err: Xfrm
     },
     /// Token and flows tables were inconsistent.
     Inconsistent,
@@ -520,7 +523,7 @@ pub enum SessionShutdownError<Start, Negotiate> {
 
 /// Errors that can occur creating an entry after acquisition.
 #[derive(Debug)]
-pub enum AcquiredEntryCreateError<Resolve, Flows, Wrap> {
+pub enum AcquiredEntryCreateError<Resolve, Flows, Wrap, Xfrm> {
     /// Error refreshing name cache entries.
     NameCaches {
         /// The error that occurred refreshing the name caches.
@@ -545,6 +548,11 @@ pub enum AcquiredEntryCreateError<Resolve, Flows, Wrap> {
     IO {
         /// The low-level I/O error that occurred.
         err: Error
+    },
+    /// Error occurred creating the [`DatagramXfrm`].
+    Xfrm {
+        /// The error that occurred creating the [`DatagramXfrm`].
+        err: Xfrm
     },
     /// No valid addresses were produced.
     NoValidAddrs
@@ -575,11 +583,11 @@ pub enum AcquiredEntryListenError<
 
 /// Errors that can occur obtanining all flows from an acquired entry.
 #[derive(Debug)]
-pub enum AcquiredEntryFlowsError<Flows, Wrap> {
+pub enum AcquiredEntryFlowsError<Flows, Wrap, Xfrm> {
     /// Error occurred while refreshing addresses.
     Refresh {
         /// Error that occurred while refreshing addresses.
-        err: FarChannelsRefreshError<Flows, Wrap>
+        err: FarChannelsRefreshError<Flows, Wrap, Xfrm>
     },
     /// No flow exists for the requested address.
     ParamNotFound,
@@ -589,11 +597,11 @@ pub enum AcquiredEntryFlowsError<Flows, Wrap> {
 
 /// Errors that can occur obtanining a flow from an acquired entry.
 #[derive(Debug)]
-pub enum AcquiredEntryFlowError<Flows, Wrap, Flow> {
+pub enum AcquiredEntryFlowError<Flows, Wrap, Flow, Xfrm> {
     /// Error occurred while obtaining the flows entry.
     Flows {
         /// Error that occurred obtaining the flows entry.
-        err: AcquiredEntryFlowsError<Flows, Wrap>
+        err: AcquiredEntryFlowsError<Flows, Wrap, Xfrm>
     },
     /// Error occurred requesting the flow.
     Flow { err: Flow }
@@ -601,11 +609,11 @@ pub enum AcquiredEntryFlowError<Flows, Wrap, Flow> {
 
 /// Errors that can occur shutting down an acquired entry.
 #[derive(Debug)]
-pub enum AcquiredEntryShutdownError<Flows, Wrap> {
+pub enum AcquiredEntryShutdownError<Flows, Wrap, Xfrm> {
     /// Error occurred while refreshing addresses.
     Refresh {
         /// Error that occurred while refreshing addresses.
-        err: FarChannelsRefreshError<Flows, Wrap>
+        err: FarChannelsRefreshError<Flows, Wrap, Xfrm>
     },
     /// The token and flows tables were inconsistent.
     Inconsistent
@@ -1534,7 +1542,7 @@ where
             // Alternatively, shutdown negotiations were pending, and
             // this discards them.
 
-            // XXX Possibly rate-limit incoming connections to
+            // ISSUE 40: Possibly rate-limit incoming connections to
             // avoid DoS?
             Some(SessionState::Shutdown { .. }) | None => {
                 trace!(target: "flows-nego-state",
@@ -2514,7 +2522,8 @@ where
                 Types::InboundNegoCreateError,
                 Types::OutboundNegoCreateError
             >,
-            Types::WrapError
+            Types::WrapError,
+            Types::InnerXfrmCreateError
         >
     >
     where
@@ -2552,8 +2561,13 @@ where
                                    "establishing flows for {}",
                                    addr);
 
-                            let xfrm =
-                                Types::InnerXfrm::create(&addr, xfrm_param);
+                            let xfrm = Types::InnerXfrm::create(
+                                addr.clone(),
+                                xfrm_param.clone()
+                            )
+                            .map_err(|err| AcquiredEntryCreateError::Xfrm {
+                                err: err
+                            })?;
                             let session = channel
                                 .flows(flows_config.clone(), addr.clone(), xfrm)
                                 .map_err(|err| {
@@ -2624,7 +2638,13 @@ where
                            "establishing flows for {}",
                                addr);
 
-                    let xfrm = Types::InnerXfrm::create(addr, xfrm_param);
+                    let xfrm = Types::InnerXfrm::create(
+                        addr.clone(),
+                        xfrm_param.clone()
+                    )
+                    .map_err(|err| {
+                        AcquiredEntryCreateError::Xfrm { err: err }
+                    })?;
                     let session = channel
                         .flows(flows_config.clone(), addr.clone(), xfrm)
                         .map_err(|err| AcquiredEntryCreateError::Flows {
@@ -2679,7 +2699,11 @@ where
                        "establishing flows for {}",
                        param);
 
-                let xfrm = Types::InnerXfrm::create(param, xfrm_param);
+                let xfrm =
+                    Types::InnerXfrm::create(param.clone(), xfrm_param.clone())
+                        .map_err(|err| AcquiredEntryCreateError::Xfrm {
+                            err: err
+                        })?;
                 let session = channel
                     .flows(flows_config.clone(), param.clone(), xfrm)
                     .map_err(|err| AcquiredEntryCreateError::Flows {
@@ -2846,7 +2870,8 @@ where
                 >,
                 Types::EncoderCreateError,
                 Types::DecoderCreateError
-            >
+            >,
+            Types::InnerXfrmCreateError
         >
     >
     where
@@ -2913,7 +2938,6 @@ where
     ///
     /// - `RetryResult::Retry(when)`: A refresh is needed, but was delayed until
     ///   `when`.
-    // XXX change the return type to eliminate the impossible case.
     fn refresh<Ctx>(
         &mut self,
         ctx: &mut Ctx,
@@ -2928,7 +2952,8 @@ where
                 Types::InboundNegoCreateError,
                 Types::OutboundNegoCreateError
             >,
-            Types::WrapError
+            Types::WrapError,
+            Types::InnerXfrmCreateError
         >
     >
     where
@@ -3023,7 +3048,8 @@ where
                 Types::InboundNegoCreateError,
                 Types::OutboundNegoCreateError
             >,
-            Types::WrapError
+            Types::WrapError,
+            Types::InnerXfrmCreateError
         >
     >
     where
@@ -3083,7 +3109,8 @@ where
                 Types::InboundNegoCreateError,
                 Types::OutboundNegoCreateError
             >,
-            Types::WrapError
+            Types::WrapError,
+            Types::InnerXfrmCreateError
         >
     >
     where
@@ -3137,7 +3164,8 @@ where
                 Types::InboundNegoCreateError,
                 Types::OutboundNegoCreateError
             >,
-            Types::WrapError
+            Types::WrapError,
+            Types::InnerXfrmCreateError
         >
     >
     where
@@ -3224,7 +3252,8 @@ where
                     Types::InboundNegoCreateError,
                     Types::OutboundNegoCreateError
                 >,
-                Types::WrapError
+                Types::WrapError,
+                Types::InnerXfrmCreateError
             >,
             FlowsListenError<
                 Types::XfrmError,
@@ -3287,7 +3316,8 @@ where
                 Types::InboundNegoCreateError,
                 Types::OutboundNegoCreateError
             >,
-            Types::WrapError
+            Types::WrapError,
+            Types::InnerXfrmCreateError
         >
     >
     where
@@ -3330,8 +3360,13 @@ where
                                addr);
 
                         let token = ctx.token();
-                        let xfrm =
-                            Types::InnerXfrm::create(&addr, &self.xfrm_param);
+                        let xfrm = Types::InnerXfrm::create(
+                            addr.clone(),
+                            self.xfrm_param.clone()
+                        )
+                        .map_err(|err| {
+                            FarChannelsRefreshError::Xfrm { err: err }
+                        })?;
                         let flows = channel
                             .flows(
                                 self.flows_config.clone(),
@@ -3438,7 +3473,8 @@ where
                 Types::InboundNegoCreateError,
                 Types::OutboundNegoCreateError
             >,
-            Types::WrapError
+            Types::WrapError,
+            Types::InnerXfrmCreateError
         >
     >
     where
@@ -3528,7 +3564,8 @@ where
                     Types::InboundNegoCreateError,
                     Types::OutboundNegoCreateError
                 >,
-                Types::WrapError
+                Types::WrapError,
+                Types::InnerXfrmCreateError
             >
         >
     >
@@ -3557,7 +3594,7 @@ where
             nflows_hint: nflows_hint,
             acquired: None
         };
-        // XXX size hint by depth of the channel.
+        // ISSUE 42: size hint by depth of the channel.
         let mut tokens = Vec::new();
         let when = out
             .try_acquire(ctx, &mut tokens)
@@ -3627,7 +3664,8 @@ where
                     Types::InboundNegoCreateError,
                     Types::OutboundNegoCreateError
                 >,
-                Types::WrapError
+                Types::WrapError,
+                Types::InnerXfrmCreateError
             >
         >
     >
@@ -3720,7 +3758,8 @@ where
                     >,
                     Types::EncoderCreateError,
                     Types::DecoderCreateError
-                >
+                >,
+                Types::InnerXfrmCreateError
             >
         >
     >
@@ -3809,7 +3848,8 @@ where
                     Types::InboundNegoCreateError,
                     Types::OutboundNegoCreateError
                 >,
-                Types::WrapError
+                Types::WrapError,
+                Types::InnerXfrmCreateError
             >
         >
     >
@@ -3873,7 +3913,8 @@ where
                     Types::InboundNegoCreateError,
                     Types::OutboundNegoCreateError
                 >,
-                Types::WrapError
+                Types::WrapError,
+                Types::InnerXfrmCreateError
             >
         >
     >
@@ -4019,7 +4060,8 @@ where
                         Types::InboundNegoCreateError,
                         Types::OutboundNegoCreateError
                     >,
-                    Types::WrapError
+                    Types::WrapError,
+                    Types::InnerXfrmCreateError
                 >,
                 FlowsListenError<
                     Types::XfrmError,
@@ -4044,7 +4086,8 @@ where
                     Types::InboundNegoCreateError,
                     Types::OutboundNegoCreateError
                 >,
-                Types::WrapError
+                Types::WrapError,
+                Types::InnerXfrmCreateError
             >,
             Types::AcquireNegoError,
             Types::AcquireShutdownNegoError
@@ -4065,7 +4108,7 @@ where
                         Ok(RetryResult::Success((None, None, None, None)))
                     }
                     Ok(NegotiatorResult::Complete(acquired)) => {
-                        // XXX size hint by depth of the channel.
+                        // ISSUE 42: size hint by depth of the channel.
                         let mut created = Vec::new();
 
                         self.handle_acquired(ctx, &mut created, acquired)
@@ -4092,7 +4135,7 @@ where
             }
             RetryResult::Success(AcquireState::Acquired { acquired, when }) => {
                 if when <= Instant::now() {
-                    // XXX size hint by depth of the channel.
+                    // ISSUE 42: size hint by depth of the channel.
                     let mut created = Vec::new();
 
                     self.handle_acquired(ctx, &mut created, acquired)
@@ -4159,7 +4202,7 @@ where
                 }
             }
             RetryResult::Success(AcquireState::Shutdown { pending }) => {
-                // XXX size hint by depth of the channel.
+                // ISSUE 42: size hint by depth of the channel.
                 let mut deleted = Vec::new();
 
                 match self.channel.complete_shutdown_negotiate(
@@ -4224,7 +4267,8 @@ where
                     Types::InboundNegoCreateError,
                     Types::OutboundNegoCreateError
                 >,
-                Types::WrapError
+                Types::WrapError,
+                Types::InnerXfrmCreateError
             >
         >
     >
@@ -4314,12 +4358,13 @@ where
                 Types::InboundNegoCreateError,
                 Types::OutboundNegoCreateError
             >,
-            Types::WrapError
+            Types::WrapError,
+            Types::InnerXfrmCreateError
         >
     >
     where
         Ctx: NSNameCachesCtx + RegistryCtx + TokensCtx {
-        // XXX possibly transition to shutdown on error?
+        // ISSUE 41: possibly transition to shutdown on error?
         match AcquiredEntry::create(
             ctx,
             &mut self.channel,
@@ -4438,7 +4483,8 @@ where
                     Types::InboundNegoCreateError,
                     Types::OutboundNegoCreateError
                 >,
-                Types::WrapError
+                Types::WrapError,
+                Types::InnerXfrmCreateError
             >
         >
     >
@@ -4487,7 +4533,8 @@ where
                 Types::InboundNegoCreateError,
                 Types::OutboundNegoCreateError
             >,
-            Types::WrapError
+            Types::WrapError,
+            Types::InnerXfrmCreateError
         >
     >;
     type ParamsIter<I>
@@ -4516,7 +4563,8 @@ where
                 >,
                 Types::EncoderCreateError,
                 Types::DecoderCreateError
-            >
+            >,
+            Types::InnerXfrmCreateError
         >
     >;
     type Stream = Types::AuthNChan;
@@ -4581,7 +4629,8 @@ where
                     Types::InboundNegoCreateError,
                     Types::OutboundNegoCreateError
                 >,
-                Types::WrapError
+                Types::WrapError,
+                Types::InnerXfrmCreateError
             >,
             FlowsListenError<
                 Types::XfrmError,
@@ -4603,7 +4652,8 @@ where
                 Types::InboundNegoCreateError,
                 Types::OutboundNegoCreateError
             >,
-            Types::WrapError
+            Types::WrapError,
+            Types::InnerXfrmCreateError
         >,
         Types::AcquireNegoError,
         Types::AcquireShutdownNegoError
@@ -4748,7 +4798,8 @@ where
                     Types::InboundNegoCreateError,
                     Types::OutboundNegoCreateError
                 >,
-                Types::WrapError
+                Types::WrapError,
+                Types::InnerXfrmCreateError
             >,
             FlowsListenError<
                 Types::XfrmError,
@@ -4770,7 +4821,8 @@ where
                 Types::InboundNegoCreateError,
                 Types::OutboundNegoCreateError
             >,
-            Types::WrapError
+            Types::WrapError,
+            Types::InnerXfrmCreateError
         >,
         Types::AcquireNegoError,
         Types::AcquireShutdownNegoError
@@ -4783,7 +4835,8 @@ where
                 Types::InboundNegoCreateError,
                 Types::OutboundNegoCreateError
             >,
-            Types::WrapError
+            Types::WrapError,
+            Types::InnerXfrmCreateError
         >
     >;
     type StreamShutdownRetry = WithRetryWhen<Types::Flow>;
@@ -5002,7 +5055,7 @@ where
 
 impl<'a, Ctx, Types> CreateWithParam<&'a mut Ctx> for FarChannels<Types>
 where
-    Ctx: NSNameCachesCtx + RegistryCtx + TokensCtx,
+    Ctx: NSNameCachesCtx + RegistryCtx + TokensCtx + UnsafeModeCtx,
     Types: FarChannelsTypes
 {
     type Config = FarChannelsConfig<
@@ -5027,7 +5080,8 @@ where
                     Types::InboundNegoCreateError,
                     Types::OutboundNegoCreateError
                 >,
-                Types::WrapError
+                Types::WrapError,
+                Types::InnerXfrmCreateError
             >
         >
     >;
@@ -5095,9 +5149,9 @@ where
                   "creating far channel \"{}\"",
                   name);
 
-            // XXX have context carry parameters such as unsafe options.
-            let authn = Types::AuthN::create(authn_config, true)
-                .map_err(|err| FarChannelsCreateError::Auth { err: err })?;
+            let authn =
+                Types::AuthN::create(authn_config, ctx.unsafe_mode())
+                    .map_err(|err| FarChannelsCreateError::Auth { err: err })?;
             let channel = Types::Channel::create(ctx, channel)
                 .map_err(|err| FarChannelsCreateError::Channel { err: err })?;
             let (channel, tokens, _) = ChannelEntry::create(
@@ -5142,10 +5196,12 @@ where
     }
 }
 
-impl<Flows, Wrap> ScopedError for FarChannelsRefreshError<Flows, Wrap>
+impl<Flows, Wrap, Xfrm> ScopedError
+    for FarChannelsRefreshError<Flows, Wrap, Xfrm>
 where
     Flows: ScopedError,
-    Wrap: ScopedError
+    Wrap: ScopedError,
+    Xfrm: ScopedError
 {
     #[inline]
     fn scope(&self) -> ErrorScope {
@@ -5153,6 +5209,7 @@ where
             FarChannelsRefreshError::NameCaches { err } => err.scope(),
             FarChannelsRefreshError::Flows { err } => err.scope(),
             FarChannelsRefreshError::Wrap { err } => err.scope(),
+            FarChannelsRefreshError::Xfrm { err } => err.scope(),
             FarChannelsRefreshError::IO { err } => err.scope(),
             FarChannelsRefreshError::Inconsistent => ErrorScope::Unrecoverable,
             FarChannelsRefreshError::NoValidAddrs => ErrorScope::External
@@ -5393,12 +5450,13 @@ where
     }
 }
 
-impl<Resolve, Flows, Wrap> ScopedError
-    for AcquiredEntryCreateError<Resolve, Flows, Wrap>
+impl<Resolve, Flows, Wrap, Xfrm> ScopedError
+    for AcquiredEntryCreateError<Resolve, Flows, Wrap, Xfrm>
 where
     Resolve: ScopedError,
     Flows: ScopedError,
-    Wrap: ScopedError
+    Wrap: ScopedError,
+    Xfrm: ScopedError
 {
     fn scope(&self) -> ErrorScope {
         match self {
@@ -5406,6 +5464,7 @@ where
             AcquiredEntryCreateError::Resolve { err } => err.scope(),
             AcquiredEntryCreateError::Flows { err } => err.scope(),
             AcquiredEntryCreateError::Wrap { err } => err.scope(),
+            AcquiredEntryCreateError::Xfrm { err } => err.scope(),
             AcquiredEntryCreateError::IO { err } => err.scope(),
             AcquiredEntryCreateError::NoValidAddrs => ErrorScope::External
         }
@@ -5460,10 +5519,12 @@ where
     }
 }
 
-impl<Flows, Wrap> ScopedError for AcquiredEntryFlowsError<Flows, Wrap>
+impl<Flows, Wrap, Xfrm> ScopedError
+    for AcquiredEntryFlowsError<Flows, Wrap, Xfrm>
 where
     Flows: ScopedError,
-    Wrap: ScopedError
+    Wrap: ScopedError,
+    Xfrm: ScopedError
 {
     fn scope(&self) -> ErrorScope {
         match self {
@@ -5474,10 +5535,12 @@ where
     }
 }
 
-impl<Flows, Wrap> ScopedError for AcquiredEntryShutdownError<Flows, Wrap>
+impl<Flows, Wrap, Xfrm> ScopedError
+    for AcquiredEntryShutdownError<Flows, Wrap, Xfrm>
 where
     Flows: ScopedError,
-    Wrap: ScopedError
+    Wrap: ScopedError,
+    Xfrm: ScopedError
 {
     fn scope(&self) -> ErrorScope {
         match self {
@@ -5489,12 +5552,13 @@ where
     }
 }
 
-impl<Flows, Wrap, Flow> ScopedError
-    for AcquiredEntryFlowError<Flows, Wrap, Flow>
+impl<Flows, Wrap, Xfrm, Flow> ScopedError
+    for AcquiredEntryFlowError<Flows, Wrap, Xfrm, Flow>
 where
     Flows: ScopedError,
     Wrap: ScopedError,
-    Flow: ScopedError
+    Flow: ScopedError,
+    Xfrm: ScopedError
 {
     fn scope(&self) -> ErrorScope {
         match self {
@@ -5513,10 +5577,11 @@ impl Display for FarChannelID {
     }
 }
 
-impl<Flows, Wrap> Display for FarChannelsRefreshError<Flows, Wrap>
+impl<Flows, Wrap, Xfrm> Display for FarChannelsRefreshError<Flows, Wrap, Xfrm>
 where
     Flows: Display,
-    Wrap: Display
+    Wrap: Display,
+    Xfrm: Display
 {
     #[inline]
     fn fmt(
@@ -5527,6 +5592,7 @@ where
             FarChannelsRefreshError::NameCaches { err } => err.fmt(f),
             FarChannelsRefreshError::Flows { err } => err.fmt(f),
             FarChannelsRefreshError::Wrap { err } => err.fmt(f),
+            FarChannelsRefreshError::Xfrm { err } => err.fmt(f),
             FarChannelsRefreshError::IO { err } => err.fmt(f),
             FarChannelsRefreshError::Inconsistent => {
                 write!(f, "inconsistent flow tables")
@@ -5717,12 +5783,13 @@ where
     }
 }
 
-impl<Resolve, Flows, Wrap> Display
-    for AcquiredEntryCreateError<Resolve, Flows, Wrap>
+impl<Resolve, Flows, Wrap, Xfrm> Display
+    for AcquiredEntryCreateError<Resolve, Flows, Wrap, Xfrm>
 where
     Resolve: Display,
     Flows: Display,
-    Wrap: Display
+    Wrap: Display,
+    Xfrm: Display
 {
     fn fmt(
         &self,
@@ -5733,6 +5800,7 @@ where
             AcquiredEntryCreateError::Resolve { err } => err.fmt(f),
             AcquiredEntryCreateError::Flows { err } => err.fmt(f),
             AcquiredEntryCreateError::Wrap { err } => err.fmt(f),
+            AcquiredEntryCreateError::Xfrm { err } => err.fmt(f),
             AcquiredEntryCreateError::IO { err } => err.fmt(f),
             AcquiredEntryCreateError::NoValidAddrs => {
                 write!(f, "no valid addresses")
@@ -5851,10 +5919,11 @@ where
     }
 }
 
-impl<Flows, Wrap> Display for AcquiredEntryFlowsError<Flows, Wrap>
+impl<Flows, Wrap, Xfrm> Display for AcquiredEntryFlowsError<Flows, Wrap, Xfrm>
 where
     Flows: Display,
-    Wrap: Display
+    Wrap: Display,
+    Xfrm: Display
 {
     fn fmt(
         &self,
@@ -5872,11 +5941,13 @@ where
     }
 }
 
-impl<Flows, Wrap, Flow> Display for AcquiredEntryFlowError<Flows, Wrap, Flow>
+impl<Flows, Wrap, Flow, Xfrm> Display
+    for AcquiredEntryFlowError<Flows, Wrap, Flow, Xfrm>
 where
     Flows: Display,
     Wrap: Display,
-    Flow: Display
+    Flow: Display,
+    Xfrm: Display
 {
     fn fmt(
         &self,
@@ -5889,10 +5960,12 @@ where
     }
 }
 
-impl<Flows, Wrap> Display for AcquiredEntryShutdownError<Flows, Wrap>
+impl<Flows, Wrap, Xfrm> Display
+    for AcquiredEntryShutdownError<Flows, Wrap, Xfrm>
 where
     Flows: Display,
-    Wrap: Display
+    Wrap: Display,
+    Xfrm: Display
 {
     fn fmt(
         &self,

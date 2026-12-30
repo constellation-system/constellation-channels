@@ -172,14 +172,14 @@ pub struct ClientGSSAPIParams {
 
 /// [`Negotiator`] state for a GSSAPI client session negotiation.
 pub struct GSSAPIClientNegotiation<Inner> {
-    // XXX Figure out what to do with these
+    // ISSUE 36: Figure out what to do with these.
     _params: ClientGSSAPIParams,
     inner: Inner
 }
 
 /// [`Negotiator`] state for a GSSAPI server session negotiation.
 pub struct GSSAPIServerNegotiation<Inner> {
-    // XXX Figure out what to do with these
+    // ISSUE 36: Figure out what to do with these.
     _params: ServerGSSAPIConfig,
     inner: Inner
 }
@@ -337,7 +337,7 @@ where
     // Read the first two bytes to determine whether there is more.
     let mut buf = [0; 2];
 
-    // XXX this will most likely break.  We need to buffer and parse
+    // ISSUE 35: This will most likely break.  We need to buffer and parse
     // input into packets.
     stream.read_exact(&mut buf[..])?;
 

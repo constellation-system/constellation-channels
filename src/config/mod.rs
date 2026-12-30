@@ -329,8 +329,6 @@ pub enum CompoundFarEndpoint {
     }
 }
 
-// XXX probably rename these types
-
 /// Peer addresses that can occur in
 /// [`CompoundFarIPChannel`](crate::far::compound::CompoundFarIPChannel)s.
 #[derive(

@@ -35,6 +35,7 @@ use constellation_auth::authn::MsgAuthNTypes;
 use constellation_auth::authn::PassthruMsgAuthN;
 use constellation_auth::authn::basic::BasicAuthN;
 use constellation_auth::config::BasicAuthNConfig;
+use constellation_channels::channels::UnsafeModeCtx;
 use constellation_channels::config::CompoundNearDispatchThreadConfig;
 use constellation_channels::config::CompoundNearEndpoint;
 use constellation_channels::config::tls::TLSClientConfig;
@@ -61,8 +62,8 @@ use constellation_common::error::ScopedError;
 use constellation_common::hashid::SHA3Algo;
 use constellation_common::hashid::SHA3ID;
 use constellation_common::ids::AscendingCount;
+use constellation_common::notify::NotifyFlag;
 use constellation_common::shutdown::ShutdownFlag;
-use constellation_common::sync::NotifyFlag;
 use constellation_streams::config::DispatchConfig;
 use constellation_streams::config::LargeObjProtoConfig;
 use constellation_streams::config::PrivateLargeObjModeConfig;
@@ -122,6 +123,16 @@ enum LargeObjMsgsErr<Encode> {
 struct LargeObjServer;
 
 struct ExampleAuthN;
+
+impl<Ctx> UnsafeModeCtx for ExampleCtx<Ctx>
+where
+    Ctx: NSNameCachesCtx
+{
+    #[inline]
+    fn unsafe_mode(&self) -> bool {
+        true
+    }
+}
 
 impl LargeObjMsgs<SHA3Algo, Vec<u8>> for ExampleMsgs {
     type AddMsgsError<Encode>

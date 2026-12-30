@@ -30,6 +30,7 @@ use constellation_auth::authn::AuthNedDestruct;
 use constellation_auth::authn::PassthruMsgAuthN;
 use constellation_auth::authn::basic::BasicAuthN;
 use constellation_auth::config::BasicAuthNConfig;
+use constellation_channels::channels::UnsafeModeCtx;
 use constellation_channels::config::CompoundNearEndpoint;
 use constellation_channels::config::CompoundNearSelectorPollThreadConfig;
 use constellation_channels::config::ResolverConfig;
@@ -46,9 +47,9 @@ use constellation_common::error::ErrorScope;
 use constellation_common::error::ScopedError;
 use constellation_common::ids::AscendingCount;
 use constellation_common::net::PrivateMsgs;
+use constellation_common::notify::Notify;
 use constellation_common::retry::Retry;
 use constellation_common::shutdown::ShutdownFlag;
-use constellation_common::sync::Notify;
 use constellation_streams::config::PrivateDatagramModeConfig;
 use constellation_streams::threads::Tokens;
 use constellation_streams::threads::TokensCtx;
@@ -91,6 +92,16 @@ struct ExampleServerRecv {
 
 #[derive(Debug)]
 struct FinishedErr;
+
+impl<Ctx> UnsafeModeCtx for ExampleCtx<Ctx>
+where
+    Ctx: NSNameCachesCtx
+{
+    #[inline]
+    fn unsafe_mode(&self) -> bool {
+        true
+    }
+}
 
 impl PrivateMsgs<Vec<u8>> for ExampleClientMsgs {
     type MsgsError = FinishedErr;

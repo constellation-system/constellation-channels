@@ -35,6 +35,7 @@ use std::net::SocketAddr;
 use std::ops::Deref;
 use std::ops::DerefMut;
 
+use constellation_common::config::CreateWithParam;
 use constellation_common::net::DatagramXfrm;
 use constellation_common::net::DatagramXfrmCreate;
 use constellation_common::net::IPEndpoint;
@@ -215,22 +216,31 @@ where
     }
 }
 
+impl<Addr, Param> CreateWithParam<Param> for UDPDatagramXfrm<Addr>
+where
+    SocketAddr: TryFrom<Addr>,
+    <SocketAddr as TryFrom<Addr>>::Error: Debug + Display,
+    Addr: Clone + Debug + Display + Eq + Hash + From<SocketAddr> + Send
+{
+    type Config = SocketAddr;
+    type CreateError = Infallible;
+
+    #[inline]
+    fn create(
+        _addr: SocketAddr,
+        _param: Param
+    ) -> Result<Self, Infallible> {
+        Ok(UDPDatagramXfrm::default())
+    }
+}
+
 impl<Addr> DatagramXfrmCreate for UDPDatagramXfrm<Addr>
 where
     SocketAddr: TryFrom<Addr>,
     <SocketAddr as TryFrom<Addr>>::Error: Debug + Display,
     Addr: Clone + Debug + Display + Eq + Hash + From<SocketAddr> + Send
 {
-    type Addr = SocketAddr;
     type CreateParam = ();
-
-    #[inline]
-    fn create(
-        _addr: &SocketAddr,
-        _param: &()
-    ) -> Self {
-        UDPDatagramXfrm::default()
-    }
 }
 
 impl FarChannel for UDPFarChannel {
