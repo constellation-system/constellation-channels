@@ -21,6 +21,7 @@ use std::time::Instant;
 
 use constellation_auth::authn::TrivialAuthN;
 use constellation_auth::cred::NullCred;
+use constellation_channels::channels::UnsafeModeCtx;
 use constellation_channels::config::CompoundNearAcceptorConfig;
 use constellation_channels::config::CompoundNearConnectorParam;
 use constellation_channels::config::CompoundNearConnectorPartialConfig;
@@ -79,6 +80,16 @@ where
     inner: Ctx,
     tokens: Tokens,
     poll: Poll
+}
+
+impl<Ctx> UnsafeModeCtx for ExampleCtx<Ctx>
+where
+    Ctx: NSNameCachesCtx
+{
+    #[inline]
+    fn unsafe_mode(&self) -> bool {
+        true
+    }
 }
 
 impl<Ctx> RegistryCtx for ExampleCtx<Ctx>

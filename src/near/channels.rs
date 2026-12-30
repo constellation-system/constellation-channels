@@ -5261,12 +5261,11 @@ where
                           "creating outbound near channel \"{}\"",
                           name);
 
-                    let authn = Types::OutAuthN::create(
-                        authn, ctx.unsafe_mode()
-                    )
-                        .map_err(
-                            |err| NearChannelsCreateError::OutAuth { err: err }
-                        )?;
+                    let authn =
+                        Types::OutAuthN::create(authn, ctx.unsafe_mode())
+                            .map_err(|err| {
+                                NearChannelsCreateError::OutAuth { err: err }
+                            })?;
                     let channel = match nsessions {
                         Some(nsessions) => {
                             ChannelEntry::outbound_with_capacity(
@@ -5311,9 +5310,9 @@ where
 
                     let authn =
                         Types::InAuthN::create(authn, ctx.unsafe_mode())
-                        .map_err(|err| {
-                            NearChannelsCreateError::InAuth { err: err }
-                        })?;
+                            .map_err(|err| NearChannelsCreateError::InAuth {
+                                err: err
+                            })?;
                     let mut acceptor = Types::InChannel::create(ctx, listen)
                         .map_err(|err| NearChannelsCreateError::Inbound {
                             err: err
@@ -5377,18 +5376,16 @@ where
                           "creating duplex near channel \"{}\"",
                           name);
 
-                    let out_authn = Types::OutAuthN::create(
-                        out_authn, ctx.unsafe_mode()
-                    )
-                        .map_err(|err| NearChannelsCreateError::OutAuth {
+                    let out_authn =
+                        Types::OutAuthN::create(out_authn, ctx.unsafe_mode())
+                            .map_err(|err| NearChannelsCreateError::OutAuth {
                             err: err
                         })?;
-                    let in_authn = Types::InAuthN::create(
-                        in_authn, ctx.unsafe_mode()
-                    )
-                        .map_err(|err| NearChannelsCreateError::InAuth {
-                            err: err
-                        })?;
+                    let in_authn =
+                        Types::InAuthN::create(in_authn, ctx.unsafe_mode())
+                            .map_err(|err| NearChannelsCreateError::InAuth {
+                                err: err
+                            })?;
                     let mut acceptor = Types::InChannel::create(ctx, listen)
                         .map_err(|err| NearChannelsCreateError::Inbound {
                             err: err

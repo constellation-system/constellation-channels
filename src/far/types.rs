@@ -335,11 +335,12 @@ pub trait FarChannelsTypes: FlowsEntryTypes<Self::Flow> {
     /// [`InnerXfrm`](FarChannelsTypes::InnerXfrm).
     type InnerXfrmCreateParam: Clone + Default;
     /// Type of innermost datagram transform.
-    type InnerXfrm: DatagramXfrm<
-            Error = Self::InnerXfrmError
-        > + CreateWithParam<Self::InnerXfrmCreateParam,
-                            Config = Self::ChannelParam,
-                            CreateError = Self::InnerXfrmCreateError>;
+    type InnerXfrm: DatagramXfrm<Error = Self::InnerXfrmError>
+        + CreateWithParam<
+            Self::InnerXfrmCreateParam,
+            Config = Self::ChannelParam,
+            CreateError = Self::InnerXfrmCreateError
+        >;
     /// Type of errors that can occur creating a
     /// [`InnerXfrm`](FarChannelsTypes::InnerXfrm).
     type InnerXfrmCreateError: Debug + Display + ScopedError;
@@ -1988,9 +1989,9 @@ where
     type Flow = CompoundFlow<Unix, UDP>;
     type InboundNegoCreateError = CompoundInboundNegoError;
     type InnerXfrm = CompoundFarChannelXfrm<Unix, UDP>;
+    type InnerXfrmCreateError = Infallible;
     type InnerXfrmCreateParam =
         CompoundXfrmCreateParam<Unix::CreateParam, UDP::CreateParam>;
-    type InnerXfrmCreateError = Infallible;
     type InnerXfrmError =
         CompoundFarChannelXfrmWrapError<Unix::Error, UDP::Error>;
     type OutboundNegoCreateError = CompoundOutboundNegoError;

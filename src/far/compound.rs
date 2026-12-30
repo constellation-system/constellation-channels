@@ -1958,13 +1958,13 @@ impl<Unix, UnixParam, UDP, UDPParam>
     for CompoundFarChannelXfrm<Unix, UDP>
 where
     Unix: DatagramXfrm<LocalAddr = UnixSocketPath, PeerAddr = UnixSocketPath>
-        + CreateWithParam<UnixParam,
-                          Config = UnixSocketPath,
-                          CreateError = Infallible>,
+        + CreateWithParam<
+            UnixParam,
+            Config = UnixSocketPath,
+            CreateError = Infallible
+        >,
     UDP: DatagramXfrm<LocalAddr = SocketAddr, PeerAddr = SocketAddr>
-        + CreateWithParam<UDPParam,
-                          Config = SocketAddr,
-                          CreateError = Infallible>,
+        + CreateWithParam<UDPParam, Config = SocketAddr, CreateError = Infallible>,
     UnixParam: Clone,
     UDPParam: Clone
 {
@@ -1990,34 +1990,33 @@ where
                 Ok(CompoundFarChannelXfrm::IP {
                     ip: CompoundFarIPChannelXfrm::UDP { udp: udp }
                 })
-            },
+            }
             CompoundFarChannelParam::IP {
                 ip: CompoundFarIPChannelParam::SOCKS5 { socks5 }
-            } => {
-                CompoundFarChannelXfrm::create(socks5.inner().clone(), param)
-            }
+            } => CompoundFarChannelXfrm::create(socks5.inner().clone(), param)
         }
     }
 }
 
-impl<Unix, UDP> DatagramXfrmCreate
-    for CompoundFarChannelXfrm<Unix, UDP>
+impl<Unix, UDP> DatagramXfrmCreate for CompoundFarChannelXfrm<Unix, UDP>
 where
     Unix: DatagramXfrm<LocalAddr = UnixSocketPath, PeerAddr = UnixSocketPath>
-        + CreateWithParam<Unix::CreateParam,
-                          Config = UnixSocketPath,
-                          CreateError = Infallible>
-        + DatagramXfrmCreate,
+        + CreateWithParam<
+            Unix::CreateParam,
+            Config = UnixSocketPath,
+            CreateError = Infallible
+        > + DatagramXfrmCreate,
     UDP: DatagramXfrm<LocalAddr = SocketAddr, PeerAddr = SocketAddr>
-        + CreateWithParam<UDP::CreateParam,
-                          Config = SocketAddr,
-                          CreateError = Infallible>
-        + DatagramXfrmCreate,
+        + CreateWithParam<
+            UDP::CreateParam,
+            Config = SocketAddr,
+            CreateError = Infallible
+        > + DatagramXfrmCreate,
     Unix::CreateParam: Clone,
-    UDP::CreateParam: Clone,
+    UDP::CreateParam: Clone
 {
-    type CreateParam = CompoundXfrmCreateParam<Unix::CreateParam,
-                                               UDP::CreateParam>;
+    type CreateParam =
+        CompoundXfrmCreateParam<Unix::CreateParam, UDP::CreateParam>;
 }
 
 impl<Unix, UDP> DatagramXfrmCreateParam for CompoundFarIPChannelXfrm<Unix, UDP>

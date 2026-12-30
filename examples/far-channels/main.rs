@@ -22,6 +22,7 @@ use std::time::Instant;
 
 use constellation_auth::authn::TrivialAuthN;
 use constellation_auth::cred::NullCred;
+use constellation_channels::channels::UnsafeModeCtx;
 use constellation_channels::config::CompoundFarChannelXfrmPeerAddr;
 use constellation_channels::config::CompoundFarChannelsConfig;
 use constellation_channels::config::CompoundOutboundNegotiatorParam;
@@ -111,6 +112,16 @@ where
     #[inline]
     fn registry(&self) -> &Registry {
         self.poll.registry()
+    }
+}
+
+impl<Ctx> UnsafeModeCtx for ExampleCtx<Ctx>
+where
+    Ctx: NSNameCachesCtx
+{
+    #[inline]
+    fn unsafe_mode(&self) -> bool {
+        true
     }
 }
 

@@ -1384,8 +1384,9 @@ where
         match self {
             TLSSessionCreateError::Session { error } => error.fmt(f),
             TLSSessionCreateError::Channel { error } => error.fmt(f),
-            TLSSessionCreateError::NoDomain =>
+            TLSSessionCreateError::NoDomain => {
                 write!(f, "verification domain name could not be determined")
+            }
         }
     }
 }

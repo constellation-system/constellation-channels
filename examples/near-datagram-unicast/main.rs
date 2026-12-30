@@ -30,6 +30,7 @@ use constellation_auth::authn::AuthNedDestruct;
 use constellation_auth::authn::PassthruMsgAuthN;
 use constellation_auth::authn::basic::BasicAuthN;
 use constellation_auth::config::BasicAuthNConfig;
+use constellation_channels::channels::UnsafeModeCtx;
 use constellation_channels::config::CompoundNearEndpoint;
 use constellation_channels::config::CompoundNearSelectorPollThreadConfig;
 use constellation_channels::config::ResolverConfig;
@@ -91,6 +92,16 @@ struct ExampleServerRecv {
 
 #[derive(Debug)]
 struct FinishedErr;
+
+impl<Ctx> UnsafeModeCtx for ExampleCtx<Ctx>
+where
+    Ctx: NSNameCachesCtx
+{
+    #[inline]
+    fn unsafe_mode(&self) -> bool {
+        true
+    }
+}
 
 impl PrivateMsgs<Vec<u8>> for ExampleClientMsgs {
     type MsgsError = FinishedErr;

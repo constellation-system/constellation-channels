@@ -36,6 +36,7 @@ use constellation_auth::authn::MsgAuthNTypes;
 use constellation_auth::authn::PassthruMsgAuthN;
 use constellation_auth::authn::basic::BasicAuthN;
 use constellation_auth::config::BasicAuthNConfig;
+use constellation_channels::channels::UnsafeModeCtx;
 use constellation_channels::config::CompoundFarChannelXfrmPeerAddr;
 use constellation_channels::config::CompoundFarEndpoint;
 use constellation_channels::config::CompoundFarSelectorPollThreadConfig;
@@ -126,6 +127,16 @@ struct LargeObjServer;
 struct LargeObjClient;
 
 struct ExampleAuthN;
+
+impl<Ctx> UnsafeModeCtx for ExampleCtx<Ctx>
+where
+    Ctx: NSNameCachesCtx
+{
+    #[inline]
+    fn unsafe_mode(&self) -> bool {
+        true
+    }
+}
 
 impl LargeObjMsgs<SHA3Algo, Vec<u8>> for ExampleClientMsgs {
     type AddMsgsError<Encode>

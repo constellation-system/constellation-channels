@@ -519,8 +519,9 @@ where
         match self {
             TLSStartError::Inner { err } => err.fmt(f),
             TLSStartError::TLS { err } => err.fmt(f),
-            TLSStartError::NoDomain =>
+            TLSStartError::NoDomain => {
                 write!(f, "verification domain name could not be determined")
+            }
         }
     }
 }

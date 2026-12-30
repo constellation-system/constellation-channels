@@ -79,8 +79,8 @@ use mio::event::Source;
 
 use crate::addrs::SocketAddrPolicy;
 use crate::channels::ShutdownError;
-use crate::channels::WithShutdownError;
 use crate::channels::UnsafeModeCtx;
+use crate::channels::WithShutdownError;
 use crate::config::AddrsConfig;
 use crate::config::FarChannelsConfig;
 use crate::config::FlowsConfig;
@@ -2561,12 +2561,13 @@ where
                                    "establishing flows for {}",
                                    addr);
 
-                            let xfrm =
-                                Types::InnerXfrm::create(addr.clone(),
-                                                         xfrm_param.clone())
-                                .map_err(|err| AcquiredEntryCreateError::Xfrm {
-                                    err: err
-                                })?;
+                            let xfrm = Types::InnerXfrm::create(
+                                addr.clone(),
+                                xfrm_param.clone()
+                            )
+                            .map_err(|err| AcquiredEntryCreateError::Xfrm {
+                                err: err
+                            })?;
                             let session = channel
                                 .flows(flows_config.clone(), addr.clone(), xfrm)
                                 .map_err(|err| {
@@ -2637,11 +2638,13 @@ where
                            "establishing flows for {}",
                                addr);
 
-                    let xfrm = Types::InnerXfrm::create(addr.clone(),
-                                                        xfrm_param.clone())
-                        .map_err(|err| AcquiredEntryCreateError::Xfrm {
-                            err: err
-                        })?;
+                    let xfrm = Types::InnerXfrm::create(
+                        addr.clone(),
+                        xfrm_param.clone()
+                    )
+                    .map_err(|err| {
+                        AcquiredEntryCreateError::Xfrm { err: err }
+                    })?;
                     let session = channel
                         .flows(flows_config.clone(), addr.clone(), xfrm)
                         .map_err(|err| AcquiredEntryCreateError::Flows {
@@ -2696,11 +2699,11 @@ where
                        "establishing flows for {}",
                        param);
 
-                let xfrm = Types::InnerXfrm::create(param.clone(),
-                                                    xfrm_param.clone())
-                    .map_err(|err| AcquiredEntryCreateError::Xfrm {
-                        err: err
-                    })?;
+                let xfrm =
+                    Types::InnerXfrm::create(param.clone(), xfrm_param.clone())
+                        .map_err(|err| AcquiredEntryCreateError::Xfrm {
+                            err: err
+                        })?;
                 let session = channel
                     .flows(flows_config.clone(), param.clone(), xfrm)
                     .map_err(|err| AcquiredEntryCreateError::Flows {
@@ -3357,12 +3360,13 @@ where
                                addr);
 
                         let token = ctx.token();
-                        let xfrm =
-                            Types::InnerXfrm::create(addr.clone(),
-                                                     self.xfrm_param.clone())
-                            .map_err(|err| FarChannelsRefreshError::Xfrm {
-                                err: err
-                            })?;
+                        let xfrm = Types::InnerXfrm::create(
+                            addr.clone(),
+                            self.xfrm_param.clone()
+                        )
+                        .map_err(|err| {
+                            FarChannelsRefreshError::Xfrm { err: err }
+                        })?;
                         let flows = channel
                             .flows(
                                 self.flows_config.clone(),
@@ -5145,8 +5149,9 @@ where
                   "creating far channel \"{}\"",
                   name);
 
-            let authn = Types::AuthN::create(authn_config, ctx.unsafe_mode())
-                .map_err(|err| FarChannelsCreateError::Auth { err: err })?;
+            let authn =
+                Types::AuthN::create(authn_config, ctx.unsafe_mode())
+                    .map_err(|err| FarChannelsCreateError::Auth { err: err })?;
             let channel = Types::Channel::create(ctx, channel)
                 .map_err(|err| FarChannelsCreateError::Channel { err: err })?;
             let (channel, tokens, _) = ChannelEntry::create(
