@@ -1,4 +1,4 @@
-// Copyright © 2024-25 The Johns Hopkins Applied Physics Laboratory LLC.
+// Copyright © 2024-26 The Johns Hopkins Applied Physics Laboratory LLC.
 //
 // This program is free software: you can redistribute it and/or
 // modify it under the terms of the GNU Affero General Public License,
@@ -71,15 +71,15 @@
 //! addresses in some scenarios, which are meant to serve as
 //! equivalent endpoints for the same service.
 //!
-//! # Address Multiplexing with [Addrs]
+//! # Address Multiplexing with [`Addrs`]
 //!
-//! This module provides [Addrs], which is intended to serve as a
+//! This module provides [`Addrs`], which is intended to serve as a
 //! solution to the issues described above.  `Addrs` is a configurable
 //! address multiplexer, capable of selecting among multiple addresses
-//! based on their past performance using the [addr](AddrMultiplexer::addr)
+//! based on their past performance using the [`addr`](AddrMultiplexer::addr)
 //! function.  Successes and failures can be recorded using the
-//! [success](AddrMultiplexer::success) and
-//! [failure](AddrMultiplexer::failure) functions.  `Addrs` uses an
+//! [`success`](AddrMultiplexer::success) and
+//! [`failure`](AddrMultiplexer::failure) functions.  `Addrs` uses an
 //! internal scoring system based on a combination of the frequency of
 //! success, how recently the address was last used, and a
 //! configurable address preference policy.
@@ -87,21 +87,21 @@
 //! `Addrs` can be configured to acquire addresses from name
 //! resolution, or select from among a static list of addresses.  If
 //! name resolution is used, the list will be periodically refreshed
-//! according to a [ResolverConfig](crate::config::ResolverConfig)
+//! according to a [`ResolverConfig`](crate::config::ResolverConfig)
 //! policy.
 //!
 //! # Intended Use
 //!
-//! [Addrs] is provided primarily as a resource for implementing
+//! [`Addrs`] is provided primarily as a resource for implementing
 //! protocols based on far-link channels.
 //!
-//! For near-link channels, `Addrs` already is used by
-//! [NearConnector](crate::near::NearConnector) instances such as
-//! [TCPNearConnector](crate::near::tcp::TCPNearConnector) to handle
+//! For near-link channels, [`Addrs`] already is used by
+//! [`NearConnector`](crate::near::NearConnector) instances such as
+//! [`TCPNearConnector`](crate::near::tcp::TCPNearConnector) to handle
 //! address multiplexing, using the success and failure of connection
 //! attempts as indicators to report using
-//! [success](AddrMultiplexer::success) and
-//! [failure](AddrMultiplexer::failure).
+//! [`success`](AddrMultiplexer::success) and
+//! [`failure`](AddrMultiplexer::failure).
 //!
 //! Far-link channels, on the other hand, are a more complicated
 //! issue, as it is much harder to detect success and failure of
@@ -113,11 +113,13 @@
 //! channel might "go dark" at some point in the future, which can
 //! only be detected at the protocol level in the general case.
 //!
-//! `Addrs` is therefore provided as one possible mechanism for
+//! [`Addrs`] is therefore provided as one possible mechanism for
 //! dealing with these issues.  It is intended to be used as a
 //! component in a protocol-level solution to the problem of multiple
 //! addresses.
+
 use std::cmp::Ordering;
+use std::convert::Infallible;
 use std::convert::TryFrom;
 use std::fmt::Display;
 use std::fmt::Error;
@@ -127,10 +129,12 @@ use std::net::SocketAddr;
 use std::thread::sleep;
 use std::time::Instant;
 
+use constellation_common::config::Create;
 use constellation_common::error::ErrorScope;
 use constellation_common::error::ScopedError;
 use constellation_common::net::IPEndpoint;
 use constellation_common::net::IPEndpointAddr;
+use constellation_common::retry::RetryIndefResult;
 use constellation_common::retry::RetryResult;
 use constellation_common::sched::EpochChange;
 use constellation_common::sched::History;
@@ -147,12 +151,12 @@ use log::warn;
 
 use crate::config::AddrKind;
 use crate::config::AddrsConfig;
-use crate::resolve::cache::NSNameCacheError;
-use crate::resolve::cache::NSNameCachesCtx;
 use crate::resolve::MixedResolver;
 use crate::resolve::MixedResolverCreateError;
 use crate::resolve::RefreshResult;
 use crate::resolve::Resolution;
+use crate::resolve::cache::NSNameCacheError;
+use crate::resolve::cache::NSNameCachesCtx;
 
 /// Dynamic address multiplexer.
 ///
@@ -163,6 +167,11 @@ use crate::resolve::Resolution;
 /// in connection-based protocols, it can refer to successful or
 /// failed connection attempts.  In datagram protocols, "success" and
 /// "failure" are more complicated and protocol-dependent concepts.
+///
+/// # Type Parameters
+///
+/// - `Epochs`: ID generator for "epochs" (a period of time with a particular
+///   set of addresses).
 pub struct AddrMultiplexer<Epochs: Iterator> {
     resolver: MixedResolver<SocketAddr, IPEndpoint>,
     /// The address multiplexer used to select addresses.
@@ -170,6 +179,10 @@ pub struct AddrMultiplexer<Epochs: Iterator> {
 }
 
 /// Address selection result.
+///
+/// # Type Parameters
+///
+/// - `Epoch`: Type of epoch IDs.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct AddrSelectResult<Epoch> {
     /// The selected address.
@@ -183,9 +196,11 @@ pub struct AddrSelectResult<Epoch> {
     epoch: Option<EpochChange<Epoch, SocketAddr, IPEndpointAddr>>
 }
 
-/// Errors that can occur when creating an [AddrMultiplexer].
+/// Errors that can occur when creating an [`AddrMultiplexer`].
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum AddrsError {
+    /// Select error.
+    Select(SelectError),
     /// Refresh error.
     Refresh(RefreshError),
     /// Error accessing name caches.
@@ -194,7 +209,7 @@ pub enum AddrsError {
     StaticAddrsInvalid
 }
 
-/// Errors that can occur when creating an [AddrMultiplexer].
+/// Errors that can occur when creating an [`AddrMultiplexer`].
 #[derive(Clone, Debug)]
 pub enum AddrsCreateError {
     /// Refresh error.
@@ -206,7 +221,7 @@ pub enum AddrsCreateError {
     )
 }
 
-/// [Policy] instance for [SocketAddr]s.
+/// [`Policy`] instance for [`SocketAddr`]s.
 pub struct SocketAddrPolicy {
     /// Whether to prefer IPv6 addresses over IPv4, or the reverse.
     prefer_ipv6: bool,
@@ -229,6 +244,7 @@ struct AddrsHistory {
 impl ScopedError for AddrsError {
     fn scope(&self) -> ErrorScope {
         match self {
+            AddrsError::Select(err) => err.scope(),
             AddrsError::Refresh(err) => err.scope(),
             AddrsError::NameCaches(err) => err.scope(),
             AddrsError::StaticAddrsInvalid => ErrorScope::System
@@ -252,6 +268,7 @@ impl<Epoch> AddrSelectResult<Epoch> {
         &self.addr
     }
 
+    /// Get the [`IPEndpointAddr`] from which this result was resolved.
     #[inline]
     pub fn endpoint(&self) -> &IPEndpointAddr {
         &self.endpoint
@@ -266,6 +283,16 @@ impl<Epoch> AddrSelectResult<Epoch> {
     }
 
     /// Deconstruct this into the socket address and the epoch change info.
+    ///
+    /// # Return Value
+    ///
+    /// Returns a tuple consisting of the following:
+    ///
+    /// 1. The low-level socket address.
+    ///
+    /// 1. The [`IPEndpointAddr`] from which this was resolved.
+    ///
+    /// 1. The [`EpochChange`], if one happened.
     #[inline]
     pub fn take(
         self
@@ -283,11 +310,25 @@ where
     Epochs: Iterator,
     Epochs::Item: Clone + Eq
 {
-    /// Create an `AddrMultiplexer` from an [IPEndpoint].
+    /// Create an `AddrMultiplexer` from an [`IPEndpoint`].
     ///
     /// This can specify either a static IP address, or a name to be
     /// resolved.  The appropriate variant will be produced for either
     /// case.
+    ///
+    /// # Type Parameters
+    ///
+    /// - `Ctx`: Type of contexts.
+    ///
+    /// # Parameters
+    ///
+    /// - `ctx`: The context.
+    ///
+    /// - `endpoints`: The endpoints to resolve.
+    ///
+    /// - `epochs`: ID generator for epoch IDs.
+    ///
+    /// - `resolve`: Configuration object for the resolver.
     pub fn create<Ctx>(
         ctx: &mut Ctx,
         endpoints: Vec<IPEndpoint>,
@@ -301,8 +342,9 @@ where
         let policy = SocketAddrPolicy::create(&addr_policy);
         let sched = Scheduler::new((), retry, policy, epochs)
             .map_err(AddrsCreateError::Refresh)?;
-        let resolver = MixedResolver::create(ctx, resolver, endpoints)
-            .map_err(AddrsCreateError::Resolver)?;
+        let resolver =
+            MixedResolver::create(ctx, resolver, endpoints.into_iter())
+                .map_err(AddrsCreateError::Resolver)?;
 
         Ok(AddrMultiplexer {
             sched: sched,
@@ -314,6 +356,12 @@ where
     ///
     /// This will increase the likelihood of the address being
     /// selected in the future.
+    ///
+    /// # Parameters
+    ///
+    /// - `addr`: The concrete socket address.
+    ///
+    /// - `original`: The [`IPEndpointAddr`] from which `addr` was resolved.
     #[inline]
     pub fn success(
         &mut self,
@@ -327,6 +375,12 @@ where
     ///
     /// This will decrease the likelihood of the address being
     /// selected in the future.
+    ///
+    /// # Parameters
+    ///
+    /// - `addr`: The concrete socket address.
+    ///
+    /// - `original`: The [`IPEndpointAddr`] from which `addr` was resolved.
     #[inline]
     pub fn failure(
         &mut self,
@@ -356,7 +410,7 @@ where
                 .map_err(AddrsError::NameCaches)?
                 .flat_map_ok(|(resolved, _)| {
                     let addrs = resolved.map(|(addr, endpoint, _)| {
-                        (addr, endpoint.ip_endpoint().clone())
+                        (addr, endpoint.ip_addr().clone())
                     });
 
                     match self.sched.refresh(Instant::now(), addrs) {
@@ -390,15 +444,18 @@ where
         &mut self,
         refresh: Option<EpochChange<Epochs::Item, SocketAddr, IPEndpointAddr>>
     ) -> Result<RetryResult<AddrSelectResult<Epochs::Item>>, AddrsError> {
-        match self.sched.select() {
-            Ok(val) => Ok(val.map(|(addr, endpoint, _)| AddrSelectResult {
-                addr: addr,
-                endpoint: endpoint,
-                epoch: refresh
-            })),
+        match self.sched.select().map_err(AddrsError::Select)? {
+            RetryIndefResult::Success((addr, endpoint, _)) => {
+                Ok(RetryResult::Success(AddrSelectResult {
+                    addr: addr,
+                    endpoint: endpoint,
+                    epoch: refresh
+                }))
+            }
+            RetryIndefResult::Retry(when) => Ok(RetryResult::Retry(when)),
             // Uninitialized static multiplexer.  This should
             // never happen.
-            Err(SelectError::Empty) => {
+            RetryIndefResult::Indef(()) => {
                 error!(target: "addr-multiplex",
                        "no addresses in initialized multiplexer");
 
@@ -450,18 +507,21 @@ where
     }
 }
 
-impl History for AddrsHistory {
+impl Create for AddrsHistory {
     type Config = ();
+    type CreateError = Infallible;
 
     #[inline]
-    fn new(_config: &()) -> Self {
-        AddrsHistory {
+    fn create(_config: ()) -> Result<Self, Infallible> {
+        Ok(AddrsHistory {
             nretries: 0,
             nsuccesses: 0,
             nfailures: 0
-        }
+        })
     }
+}
 
+impl History for AddrsHistory {
     #[inline]
     fn success(
         &mut self,
@@ -495,31 +555,18 @@ impl History for AddrsHistory {
         self.nretries
     }
 
-    #[inline]
-    fn cache_score(
-        &mut self,
-        _config: &()
-    ) {
-    }
-
-    #[inline]
-    fn clear_score_cache(&mut self) {}
-
     /// Get the score for this history.
     fn score(
         &self,
-        _config: &()
+        _config: &(),
+        _now: Instant
     ) -> f32 {
         let exp_retries = (self.nretries as f32).exp2() - 1.0;
         let total = self.nsuccesses as f32 + self.nfailures as f32;
         let diff =
             (self.nsuccesses as f32 - self.nfailures as f32) - exp_retries;
 
-        if total != 0.0 {
-            diff / total
-        } else {
-            0.0
-        }
+        if total != 0.0 { diff / total } else { 0.0 }
     }
 }
 
@@ -630,6 +677,7 @@ impl Display for AddrsError {
         f: &mut Formatter
     ) -> Result<(), Error> {
         match self {
+            AddrsError::Select(err) => err.fmt(f),
             AddrsError::Refresh(err) => err.fmt(f),
             AddrsError::NameCaches(err) => err.fmt(f),
             AddrsError::StaticAddrsInvalid => {
@@ -642,7 +690,7 @@ impl Display for AddrsError {
 impl Display for AddrsCreateError {
     fn fmt(
         &self,
-        f: &mut Formatter
+        f: &mut Formatter<'_>
     ) -> Result<(), Error> {
         match self {
             AddrsCreateError::Refresh(err) => err.fmt(f),

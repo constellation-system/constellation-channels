@@ -1,4 +1,4 @@
-// Copyright © 2024-25 The Johns Hopkins Applied Physics Laboratory LLC.
+// Copyright © 2024-26 The Johns Hopkins Applied Physics Laboratory LLC.
 //
 // This program is free software: you can redistribute it and/or
 // modify it under the terms of the GNU Affero General Public License,
@@ -16,43 +16,17 @@
 // License along with this program.  If not, see
 // <https://www.gnu.org/licenses/>.
 
-//! Configuration structures.
+//! Configuration objects.
 //!
 //! This module contains definitions of types that supply
 //! configuration information.  Each of these types has a YAML format,
-//! which can be parsed using `serde_yaml`, thus allowing
+//! which can be parsed using `yaml_serde`, thus allowing
 //! configurations to be easily loaded from text files.
-//!
-//! # Near-Link Configurations
-//!
-//! The following is a list of the different types of near-link
-//! channel configuration structures provided by this module:
-//!
-//! - Flexible, nested channels: provided by [CompoundNearAcceptorConfig] and
-//!   [CompoundNearConnectorConfig]
-//! - TCP channels: provided by [TCPNearAcceptorConfig] and
-//!   [TCPNearConnectorConfig]
-//! - Unix domain socket channels: provided by [UnixNearChannelConfig] and
-//!   [UnixNearConnectorConfig]
-//! - Transport-Layer Security (TLS) channels: provided by
-//!   [TLSNearAcceptorConfig] and [TLSNearConnectorConfig]
-//! - SOCKS5 proxied channels: provided by [SOCKS5ConnectConfig]
-//!
-//! # Far-Link Configurations
-//!
-//! The following is a list of the different types of far-link
-//! channel configuration structures provided by this module:
-//!
-//! - UDP channels: provided by [UDPFarChannelConfig]
-//! - Unix domain datagram socket channels: provided by [UnixFarChannelConfig]
-//! - Datagram Transport-Layer Security (DTLS) channels: provided by
-//!   [DTLSFarChannelConfig]
-//! - SOCKS5 UDP association proxied channels: provided by [SOCKS5AssocConfig]
 use std::convert::TryFrom;
 use std::fmt::Display;
 use std::fmt::Error;
 use std::fmt::Formatter;
-use std::net::IpAddr;
+use std::marker::PhantomData;
 use std::net::SocketAddr;
 use std::path::Path;
 use std::path::PathBuf;
@@ -61,11 +35,20 @@ use std::time::Duration;
 #[cfg(feature = "gssapi")]
 use constellation_common::config::authn::ClientGSSAPIConfig;
 use constellation_common::net::IPEndpoint;
+use constellation_common::net::IPEndpointAddr;
 use constellation_common::retry::Retry;
-use serde::ser::SerializeStruct;
+use constellation_common::unix::UnixSocketPath;
+use constellation_streams::config::DispatchThreadConfig;
+use constellation_streams::config::PartyConfig;
+use constellation_streams::config::PollThreadConfig;
+use constellation_streams::config::StreamMulticasterConfig;
 use serde::Deserialize;
+use serde::Deserializer;
 use serde::Serialize;
 use serde::Serializer;
+use serde::de::MapAccess;
+use serde::de::Visitor;
+use serde::ser::SerializeStruct;
 
 use crate::config::tls::TLSClientConfig;
 use crate::config::tls::TLSLoadClient;
@@ -78,7 +61,7 @@ pub mod tls;
 
 /// Address kind selectors.
 ///
-/// These are used to filter for address types in [AddrsConfig].
+/// These are used to filter for address types in [`AddrsConfig`].
 #[derive(Clone, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd)]
 #[serde(untagged)]
 #[serde(try_from = "&'_ str")]
@@ -97,19 +80,19 @@ pub enum AddrKind {
 ///
 /// This controls how often DNS names are resolved, how retries work,
 /// and what the address preference is.  This is used primarily to
-/// configure a [Resolver](crate::resolve::Resolver).
+/// configure a [`Resolver`](crate::resolve::Resolver).
 ///
 /// # YAML Format
 ///
 /// The YAML format has two fields, one of which is flattened.  There
-/// is also a [Default] instance, which provides default values.  The
+/// is also a [`Default`] instance, which provides default values.  The
 /// fields are:
 ///
-/// - `addr-policy`: A list (in order of preference) of [AddrKind]s, indicating
-///   what address types are allowed.  The default is to allow both IPv6 and
-///   IPv4, preferring IPv6.
+/// - `addr-policy`: A list (in order of preference) of [`AddrKind`]s,
+///   indicating what address types are allowed.  The default is to allow both
+///   IPv6 and IPv4, preferring IPv6.
 ///
-/// - `resolver`: A [ResolverConfig] structure, which is flattened.
+/// - `resolver`: A [`ResolverConfig`] structure, which is flattened.
 ///
 /// ## Examples
 ///
@@ -142,23 +125,24 @@ pub struct AddrsConfig {
 ///
 /// The YAML format has four fields:
 ///
-///  - `channels`: An array of [ChannelRegistryEntryConfig] structures.
+///  - `channels`: An array of [`FarChannelEntryConfig`] structures.
 ///
-///  - `resolve`: An [AddrsConfig] structure.  This is optional, and set to the
-///    default value if not present.
+///  - `default-resolve`: An [`AddrsConfig`] structure.  This is optional, and
+///    set to the default value if not present.
 ///
-///  - `flows-params`: A configuration object for creating the type of traffic
-///    splitters used for managing flows. This is optional, and set to the
-///    default value if not present.
+///  - `default-flows-params`: A configuration object for creating the type of
+///    traffic splitters used for managing flows. This is optional, and set to
+///    the default value if not present.
 ///
-///  - `context-params`: A configuration object for creating the type of base
-///    [DatagramXfrm](constellation_common::net::DatagramXfrm) used to create
-///    flows.  This is optional, and set to the default value if not present.
+///  - `default-transform-params`: A configuration object for creating the type
+///    of base [`DatagramXfrm`](constellation_common::net::DatagramXfrm) used to
+///    create flows.  This is optional, and set to the default value if not
+///    present.
 ///
 /// ## Examples
 ///
 /// The following is an example of registry with two entries, with the
-/// channel type being configured by a [CompoundFarChannelConfig]:
+/// channel type being configured by a [`CompoundFarChannelConfig`]:
 ///
 /// ```yaml
 /// channels:
@@ -174,48 +158,33 @@ pub struct AddrsConfig {
 #[derive(Clone, Debug, Deserialize, PartialEq, PartialOrd, Serialize)]
 #[serde(rename = "channel-registry")]
 #[serde(rename_all = "kebab-case")]
-pub struct ChannelRegistryConfig<
-    Channel,
-    FlowsParams: Default,
-    ContextParams: Default
-> {
+pub struct FarChannelsConfig<Channel, AuthN, Xfrm, Enc, Dec>
+where
+    Xfrm: Default {
     /// Configuration of all channels.
-    channels: Vec<ChannelRegistryEntryConfig<Channel>>,
+    channels: Vec<FarChannelEntryConfig<Channel, AuthN, Xfrm, Enc, Dec>>,
     /// Resolver configuration.
     #[serde(default)]
-    resolve: AddrsConfig,
+    default_resolve: AddrsConfig,
+    /// Default authentication config.
+    default_session_authn: AuthN,
     /// Context creation parameters.
     #[serde(default)]
-    #[serde(rename = "context-params")]
-    ctx_params: ContextParams,
+    default_xfrm_params: Xfrm,
     /// Flows creation parameters.
     #[serde(default)]
-    flows_params: FlowsParams
-}
-
-/// Configuration parameters for stream creation for
-/// [FarChannelRegistry](crate::far::registry::FarChannelRegistry).
-///
-/// This is a configuration object used to configure the stream
-/// creation for
-/// [FarChannelRegistry](crate::far::registry::FarChannelRegistry).
-///
-/// # YAML Format
-///
-/// The YAML format has one field:
-///
-///  - `codec`: Parameters used to create the
-///    [DatagramCodec](constellation_common::codec::DatagramCodec) instances
-///    used to encode and decode messages.
-#[derive(
-    Clone, Debug, Default, Deserialize, PartialEq, PartialOrd, Serialize,
-)]
-#[serde(rename = "channels")]
-#[serde(rename_all = "kebab-case")]
-pub struct ChannelRegistryChannelsConfig<Codec>
-where
-    Codec: Default {
-    codec: Codec
+    default_flows_params: FlowsConfig,
+    #[serde(default)]
+    default_encoder: Enc,
+    #[serde(default)]
+    default_decoder: Dec,
+    /// Retry configuration.
+    #[serde(
+        default = "FarChannelsConfig::<Channel, AuthN, Xfrm, Enc, Dec>::default_retry_value"
+    )]
+    default_retry: Retry,
+    #[serde(default)]
+    default_flows_size_hint: Option<usize>
 }
 
 /// Entry for a single channel in the channel registry.
@@ -233,7 +202,7 @@ where
 /// ## Examples
 ///
 /// The following is an example of a single entry, with the channel
-/// type being configured by a [CompoundFarChannelConfig]:
+/// type being configured by a [`CompoundFarChannelConfig`]:
 ///
 /// ```yaml
 /// id: "example"
@@ -242,34 +211,56 @@ where
 ///   port: 7777
 /// ```
 #[derive(Clone, Debug, Deserialize, PartialEq, PartialOrd, Serialize)]
-#[serde(rename = "entry")]
+#[serde(rename = "far-channel-entry")]
 #[serde(rename_all = "kebab-case")]
-pub struct ChannelRegistryEntryConfig<Channel> {
+pub struct FarChannelEntryConfig<Channel, AuthN, Xfrm, Enc, Dec>
+where
+    Xfrm: Default {
     /// Unique name of the channel.
     id: String,
     /// Channel configuration.
     #[serde(flatten)]
     channel: Channel,
+    /// Authenticator configuration.
+    #[serde(
+        default = "FarChannelEntryConfig::<Channel, AuthN, Xfrm, Enc, Dec>::default_authn"
+    )]
+    session_authn: Option<AuthN>,
+    /// Resolver configuration.
+    #[serde(default)]
+    resolve: Option<AddrsConfig>,
+    /// Context creation parameters.
+    #[serde(default)]
+    xfrm_params: Option<Xfrm>,
+    /// Flows creation parameters.
+    #[serde(default)]
+    flows_params: Option<FlowsConfig>,
+    #[serde(default)]
+    encoder: Option<Enc>,
+    #[serde(default)]
+    decoder: Option<Dec>,
     /// Retry configuration.
     #[serde(default)]
-    retry: Retry
+    retry: Option<Retry>,
+    #[serde(default)]
+    flows_size_hint: Option<usize>
 }
 
 /// Creation parameters for
-/// [CompoundFarChannelXfrm](crate::far::compound::CompoundFarChannelXfrm)
+/// [`CompoundFarChannelXfrm`](crate::far::compound::CompoundFarChannelXfrm)
 /// instances.
 ///
 /// This specifies the creation parameters used for the base-level
-/// [DatagramXfrm](constellation_common::net::DatagramXfrm) instances
+/// [`DatagramXfrm`](constellation_common::net::DatagramXfrm) instances
 /// used in
-/// [CompoundFarChannelXfrm](crate::far::compound::CompoundFarChannelXfrm).
+/// [`CompoundFarChannelXfrm`](crate::far::compound::CompoundFarChannelXfrm).
 /// In most ordinary use, the default value of this configuration
 /// object will be used, and no configuration information will need to
 /// be provided.
 ///
 /// In more elaborate uses, this object allows different configuration
 /// parameters to be provided for
-/// [DatagramXfrm](constellation_common::net::DatagramXfrm) instances
+/// [`DatagramXfrm`](constellation_common::net::DatagramXfrm) instances
 /// underlying Unix datagram and UDP channels.  This allows the
 /// base-level transforms to be customized to each channel type.
 ///
@@ -278,12 +269,12 @@ pub struct ChannelRegistryEntryConfig<Channel> {
 /// The YAML format has two fields, both of which have default values:
 ///
 ///  - `unix`: Creation parameters for the
-///    [DatagramXfrm](constellation_common::net::DatagramXfrm) instance used for
-///    Unix socket channels.
+///    [`DatagramXfrm`](constellation_common::net::DatagramXfrm) instance used
+///    for Unix socket channels.
 ///
 ///  - `udp`: Creation parameters for the
-///    [DatagramXfrm](constellation_common::net::DatagramXfrm) instance used for
-///    UDP socket channels.
+///    [`DatagramXfrm`](constellation_common::net::DatagramXfrm) instance used
+///    for UDP socket channels.
 #[derive(Clone, Debug, Deserialize, PartialEq, PartialOrd, Serialize)]
 #[serde(rename = "xfrm-params")]
 #[serde(rename_all = "kebab-case")]
@@ -295,8 +286,23 @@ pub struct CompoundXfrmCreateParam<Unix, UDP> {
     udp: UDP
 }
 
+/// Channel parameters for
+/// [`CompoundNearConnector`](crate::near::compound::CompoundNearConnector).
+#[derive(
+    Clone, Debug, Deserialize, Eq, Hash, PartialEq, PartialOrd, Serialize,
+)]
+#[serde(rename_all = "kebab-case")]
+#[serde(untagged)]
+pub enum CompoundNearConnectorParam {
+    /// Parameters for TLS connectors
+    TLS {
+        /// The TLS parameters.
+        tls: Box<TLSParam<Option<CompoundNearConnectorParam>>>
+    }
+}
+
 /// Endpoint for
-/// [CompoundFarChannel](crate::far::compound::CompoundFarChannel)s.
+/// [`CompoundFarChannel`](crate::far::compound::CompoundFarChannel)s.
 ///
 /// # YAML Format
 ///
@@ -304,7 +310,7 @@ pub struct CompoundXfrmCreateParam<Unix, UDP> {
 ///
 ///  - `unix`: A path to a Unix socket.
 ///
-///  - `ip`: An [IPEndpoint] structure.
+///  - `ip`: An [`IPEndpoint`] structure.
 #[derive(
     Clone, Debug, Eq, Deserialize, Hash, PartialEq, PartialOrd, Serialize,
 )]
@@ -323,45 +329,101 @@ pub enum CompoundFarEndpoint {
     }
 }
 
+/// Peer addresses that can occur in
+/// [`CompoundFarIPChannel`](crate::far::compound::CompoundFarIPChannel)s.
+#[derive(
+    Clone, Debug, Eq, Deserialize, Hash, PartialEq, PartialOrd, Serialize,
+)]
+#[serde(untagged)]
+pub enum CompoundFarIPChannelXfrmPeerAddr {
+    /// UDP socket addresses.
+    UDP {
+        /// The concrete socket address.
+        udp: SocketAddr
+    },
+    /// SOCKS5 endpoints.
+    #[cfg(feature = "socks5")]
+    SOCKS5 {
+        /// The connection endpoint.
+        socks5: IPEndpoint
+    }
+}
+
+/// Peer addresses that can occur in
+/// [`CompoundFarChannel`](crate::far::compound::CompoundFarChannel)s.
+#[derive(
+    Clone, Debug, Eq, Deserialize, Hash, PartialEq, PartialOrd, Serialize,
+)]
+#[serde(untagged)]
+pub enum CompoundFarChannelXfrmPeerAddr {
+    #[cfg(feature = "unix")]
+    /// Unix socket address.
+    Unix {
+        #[serde(rename = "unix-datagram")]
+        /// The path to the Unix socket.
+        unix: UnixSocketPath
+    },
+    /// IP address configuration.
+    IP {
+        /// The IP address configuration.
+        #[serde(flatten)]
+        ip: CompoundFarIPChannelXfrmPeerAddr
+    }
+}
+
+/// [`Negotiator`](constellation_common::net::Negotiator) parameter for
+/// [`CompoundFarChannel`](crate::far::compound::CompoundFarChannel).
+#[derive(Clone, Debug, Deserialize, Eq, Hash, Serialize, PartialEq)]
+#[serde(untagged)]
+pub enum CompoundOutboundNegotiatorParam {
+    /// Empty negotiation parameter for all other types.
+    Basic,
+    /// Negotiator parameters for DTLS sessions.
+    ///
+    /// This can set the verification endpoint.
+    DTLS {
+        /// The DTLS negotiation parameters.
+        dtls: Box<DTLSOutboundParam<CompoundOutboundNegotiatorParam>>
+    }
+}
+
 /// Compound IP-only far-link channel configuration.
 ///
-/// This is a subset of [CompoundFarChannelConfig] that contains only
+/// This is a subset of [`CompoundFarChannelConfig`] that contains only
 /// IP-based protocols (no Unix sockets).  It is not configured
 /// directly, and instead exists for deriving configurations as part
 /// of the operation of
-/// [SOCKS5FarChannel](crate::far::socks5::SOCKS5FarChannel).  The
+/// [`SOCKS5FarChannel`](crate::far::socks5::SOCKS5FarChannel).  The
 /// following channel types are supported:
 ///
-/// - [UDPFarChannel](crate::far::udp::UDPFarChannel)
-/// - [DTLSFarChannel](crate::far::dtls::DTLSFarChannel)
-/// - [SOCKS5FarChannel](crate::far::socks5::SOCKS5FarChannel)
+/// - [`UDPFarChannel`](crate::far::udp::UDPFarChannel)
+///
+/// - [`DTLSFarChannel`](crate::far::dtls::DTLSFarChannel)
+///
+/// - [`SOCKS5FarChannel`](crate::far::socks5::SOCKS5FarChannel)
 #[derive(Clone, Debug, Deserialize, PartialEq, PartialOrd, Serialize)]
 #[serde(untagged)]
 pub enum CompoundFarIPChannelConfig {
     /// UDP Channel.
-    ///
-    /// The service will run separately, and will communicate via a
-    /// UDP connection.
     UDP {
         /// UDP socket configuration.
         udp: UDPFarChannelConfig
     },
     /// DTLS channel.
-    ///
-    /// The service will run separately, and will communicate via a
-    /// DTLS connection.
     #[serde(rename_all = "kebab-case")]
     DTLS {
         /// DTLS session negotiation configuration.
-        dtls: DTLSFarChannelConfig<Box<Self>>
+        dtls: Box<DTLSFarChannelConfig<Self>>
     },
     /// SOCKS5 proxy channel.
     #[serde(rename_all = "kebab-case")]
     SOCKS5 {
         /// SOCKS5 session negotiation configuration.
-        socks5_udp: SOCKS5AssocConfig<
-            Box<CompoundNearConnectorConfig<TLSPeerConfig>>,
-            Box<CompoundFarIPChannelConfig>
+        socks5_udp: Box<
+            SOCKS5AssocConfig<
+                CompoundResolvingNearConnectorConfig<TLSPeerConfig>,
+                CompoundFarIPChannelConfig
+            >
         >
     }
 }
@@ -369,15 +431,18 @@ pub enum CompoundFarIPChannelConfig {
 /// Compound far-link channel configuration.
 ///
 /// This represents the configuration for
-/// [CompoundFarChannel](crate::far::compound::CompoundFarChannel)s.  These
+/// [`CompoundFarChannel`](crate::far::compound::CompoundFarChannel)s.  These
 /// allow any of the far-link channel types provided by this package
 /// to be configured using a single interface.  This includes the
 /// following channel types:
 ///
-/// - [UnixFarChannel](crate::far::unix::UnixFarChannel)
-/// - [UDPFarChannel](crate::far::udp::UDPFarChannel)
-/// - [DTLSFarChannel](crate::far::dtls::DTLSFarChannel)
-/// - [SOCKS5FarChannel](crate::far::socks5::SOCKS5FarChannel)
+/// - [`UnixFarChannel`](crate::far::unix::UnixFarChannel)
+///
+/// - [`UDPFarChannel`](crate::far::udp::UDPFarChannel)
+///
+/// - [`DTLSFarChannel`](crate::far::dtls::DTLSFarChannel)
+///
+/// - [`SOCKS5FarChannel`](crate::far::socks5::SOCKS5FarChannel)
 ///
 /// Compound far-links can also be configured recursively, allowing
 /// for arbitrarily-complex nested channel configurations.
@@ -387,21 +452,21 @@ pub enum CompoundFarIPChannelConfig {
 /// The YAML format has four options, each corresponding to the four
 /// different channel types:
 ///
-/// - `unix-datagram`: Contains a [UnixFarChannelConfig], and creates a
-///   [UnixFarChannel](crate::far::unix::UnixFarChannel).
+/// - `unix-datagram`: Contains a [`UnixFarChannelConfig`], and creates a
+///   [`UnixFarChannel`](crate::far::unix::UnixFarChannel).
 ///
-/// - `udp`: Contains a [UDPFarChannelConfig], and creates a
-///   [UDPFarChannel](crate::far::udp::UDPFarChannel).
+/// - `udp`: Contains a [`UDPFarChannelConfig`], and creates a
+///   [`UDPFarChannel`](crate::far::udp::UDPFarChannel).
 ///
-/// - `dtls`: Contains a [DTLSFarChannelConfig], and creates a
-///   [DTLSFarChannel](crate::far::dtls::DTLSFarChannel).  The underlying
+/// - `dtls`: Contains a [`DTLSFarChannelConfig`], and creates a
+///   [`DTLSFarChannel`](crate::far::dtls::DTLSFarChannel).  The underlying
 ///   channel configuration of this structure is another instance of
 ///   `CompoundFarConnectorConfig`.
 ///
-/// - `socks5-udp`: Contains a [SOCKS5AssocConfig], and creates a
-///   [SOCKS5FarChannel](crate::far::socks5::SOCKS5FarChannel).  The channel
+/// - `socks5-udp`: Contains a [`SOCKS5AssocConfig`], and creates a
+///   [`SOCKS5FarChannel`](crate::far::socks5::SOCKS5FarChannel).  The channel
 ///   configuration under the `proxy` of this structure is an instance of
-///   [CompoundNearConnectorConfig].
+///   [`CompoundResolvingNearConnectorPartialConfig`].
 ///
 /// ## Examples
 ///
@@ -523,8 +588,7 @@ pub enum CompoundFarIPChannelConfig {
 ///           addr: proxy.example.com
 ///           port: 8888
 ///       target:
-///         addr: tor.nowhere.com
-///         port: 9050
+///         addr: tor.nowhere.com:9050
 ///       auth: gssapi
 ///   auth:
 ///     username: test
@@ -532,8 +596,7 @@ pub enum CompoundFarIPChannelConfig {
 ///   socks5-udp:
 ///     proxy:
 ///       tcp:
-///         addr: proxy.example.com
-///         port: 8888
+///         addr: proxy.example.com:8888
 ///     auth: gssapi
 ///     udp:
 ///       addr: ::0
@@ -566,32 +629,60 @@ pub enum CompoundFarChannelConfig {
     #[serde(rename_all = "kebab-case")]
     DTLS {
         /// DTLS session negotiation configuration.
-        dtls: DTLSFarChannelConfig<Box<Self>>
+        dtls: Box<DTLSFarChannelConfig<Self>>
     },
     /// SOCKS5 proxy channel.
     #[serde(rename_all = "kebab-case")]
     SOCKS5 {
         /// SOCKS5 session negotiation configuration.
-        socks5_udp: SOCKS5AssocConfig<
-            Box<CompoundNearConnectorConfig<TLSPeerConfig>>,
-            Box<CompoundFarIPChannelConfig>
+        socks5_udp: Box<
+            SOCKS5AssocConfig<
+                CompoundResolvingNearConnectorConfig<TLSPeerConfig>,
+                CompoundFarIPChannelConfig
+            >
         >
     }
 }
 
-/// Compound server-side near-link configuration.
+/// Endpoint address for
+/// [`CompoundNearConnector`](crate::near::compound::CompoundNearConnector).
+///
+/// This determines the address to which a
+/// [`CompoundNearConnector`](crate::near::compound::CompoundNearConnector)
+/// connects.
+#[derive(
+    Clone, Debug, Eq, Deserialize, Hash, PartialEq, PartialOrd, Serialize,
+)]
+#[serde(untagged)]
+pub enum CompoundNearEndpoint {
+    /// Unix socket address.
+    #[serde(rename_all = "kebab-case")]
+    Unix {
+        /// Path to the Unix socket.
+        unix_stream: PathBuf
+    },
+    /// TCP endpoint.
+    TCP {
+        /// IP address and port
+        tcp: IPEndpoint
+    }
+}
+
+/// Compound server-side near channel configuration.
 ///
 /// This represents the configuration for
-/// [CompoundNearAcceptor](crate::near::compound::CompoundNearAcceptor)s.
-/// These allow any of the server-side near-link channel types
-/// provided by this package to be configured as a near-link acceptor.
+/// [`CompoundNearAcceptor`](crate::near::compound::CompoundNearAcceptor)s.
+/// These allow any of the server-side near channel types
+/// provided by this package to be configured as a near channel acceptor.
 /// This includes the following channel types:
 ///
-/// - [UnixNearAcceptor](crate::near::unix::UnixNearAcceptor)
-/// - [TCPNearAcceptor](crate::near::tcp::TCPNearAcceptor)
-/// - [TLSNearAcceptor](crate::near::tls::TLSNearAcceptor)
+/// - [`UnixNearAcceptor`](crate::near::unix::UnixNearAcceptor)
 ///
-/// Compound near-links can also be configured recursively, allowing
+/// - [`TCPNearAcceptor`](crate::near::tcp::TCPNearAcceptor)
+///
+/// - [`TLSNearAcceptor`](crate::near::tls::TLSNearAcceptor)
+///
+/// Compound near channels can also be configured recursively, allowing
 /// for arbitrarily-complex nested channel configurations.
 ///
 /// Note that SOCKS5 acceptors are *not* supported, as [RFC
@@ -606,14 +697,14 @@ pub enum CompoundFarChannelConfig {
 /// The YAML format has four options, each corresponding to the four
 /// different channel types:
 ///
-/// - `unix-stream`: Contains a [UnixNearChannelConfig], and creates a
-///   [UnixNearAcceptor](crate::near::unix::UnixNearAcceptor).
+/// - `unix-stream`: Contains a [`UnixNearChannelConfig`], and creates a
+///   [`UnixNearAcceptor`](crate::near::unix::UnixNearAcceptor).
 ///
-/// - `tcp`: Contains a [TCPNearAcceptorConfig], and creates a
-///   [TCPNearAcceptor](crate::near::tcp::TCPNearAcceptor).
+/// - `tcp`: Contains a [`TCPNearAcceptorConfig`], and creates a
+///   [`TCPNearAcceptor`](crate::near::tcp::TCPNearAcceptor).
 ///
-/// - `tls`: Contains a [TLSNearAcceptorConfig], and creates a
-///   [TLSNearAcceptor](crate::near::tls::TLSNearAcceptor).  The underlying
+/// - `tls`: Contains a [`TLSNearAcceptorConfig`], and creates a
+///   [`TLSNearAcceptor`](crate::near::tls::TLSNearAcceptor).  The underlying
 ///   channel configuration of this structure is another instance of
 ///   `CompoundNearAcceptorConfig`.
 ///
@@ -677,20 +768,23 @@ pub enum CompoundNearAcceptorConfig<TLS: TLSLoadServer> {
     }
 }
 
-/// Compound client-side near-link configuration.
+/// Compound client-side near channel configuration.
 ///
 /// This represents the configuration for
-/// [CompoundNearConnector](crate::near::compound::CompoundNearConnector)s.
-/// These allow any of the client-side near-link channel types
-/// provided by this package to be configured as a near-link
+/// [`CompoundNearConnector`](crate::near::compound::CompoundNearConnector)s.
+/// These allow any of the client-side near channel types
+/// provided by this package to be configured as a near channel
 /// connector.  This includes the following channel types:
 ///
-/// - [UnixNearConnector](crate::near::unix::UnixNearConnector)
-/// - [TCPNearConnector](crate::near::tcp::TCPNearConnector)
-/// - [TLSNearConnector](crate::near::tls::TLSNearConnector)
-/// - [SOCKS5NearConnector](crate::near::socks5::SOCKS5NearConnector)
+/// - [`UnixNearConnector`](crate::near::unix::UnixNearConnector)
 ///
-/// Compound near-links can also be configured recursively, allowing
+/// - [`TCPNearConnector`](crate::near::tcp::TCPNearConnector)
+///
+/// - [`TLSNearConnector`](crate::near::tls::TLSNearConnector)
+///
+/// - [`SOCKS5NearConnector`](crate::near::socks5::SOCKS5NearConnector)
+///
+/// Compound near channel can also be configured recursively, allowing
 /// for arbitrarily-complex nested channel configurations.
 ///
 /// # YAML Format
@@ -698,26 +792,26 @@ pub enum CompoundNearAcceptorConfig<TLS: TLSLoadServer> {
 /// The YAML format has four options, each corresponding to the four
 /// different channel types:
 ///
-/// - `unix-stream`: Contains a [UnixNearConnectorConfig], and creates a
-///   [UnixNearConnector](crate::near::unix::UnixNearConnector).
+/// - `unix-stream`: Contains a [`UnixNearConnectorPartialConfig`], and creates
+///   a [`UnixNearConnector`](crate::near::unix::UnixNearConnector).
 ///
-/// - `tcp`: Contains a [TCPNearConnectorConfig], and creates a
-///   [TCPNearConnector](crate::near::tcp::TCPNearConnector).
+/// - `tcp`: Contains a [`TCPResolvingNearConnectorConfig`], and creates a
+///   [`TCPResolvingNearConnector`](crate::near::tcp::TCPResolvingNearConnector).
 ///
-/// - `tls`: Contains a [TLSNearConnectorConfig], and creates a
-///   [TLSNearConnector](crate::near::tls::TLSNearConnector).  The underlying
+/// - `tls`: Contains a [`TLSNearConnectorConfig`], and creates a
+///   [`TLSNearConnector`](crate::near::tls::TLSNearConnector).  The underlying
 ///   channel configuration of this structure is another instance of
 ///   `CompoundNearConnectorConfig`.
 ///
-/// - `socks5-tcp`: Contains a [SOCKS5ConnectConfig], and creates a
-///   [SOCKS5NearConnector](crate::near::socks5::SOCKS5NearConnector). The
+/// - `socks5-tcp`: Contains a [`SOCKS5ConnectConfig`], and creates a
+///   [`SOCKS5NearConnector`](crate::near::socks5::SOCKS5NearConnector). The
 ///   channel configuration under the `proxy` of this structure is another
 ///   instance of `CompoundNearConnectorConfig`.
 ///
 /// ## Examples
 ///
 /// The following are examples of different possible configurations.
-/// Note that because of the recursive nature of compound near-link
+/// Note that because of the recursive nature of compound near channel
 /// configurations, there are many more possibilities.
 ///
 /// ### TLS Over Local SOCKS5
@@ -747,9 +841,7 @@ pub enum CompoundNearAcceptorConfig<TLS: TLSLoadServer> {
 ///     proxy:
 ///       unix-stream:
 ///         path: /var/run/proxy/proxy.sock
-///     target:
-///       addr: en.wikipedia.org
-///       port: 443
+///     target: en.wikipedia.org:443
 /// ```
 ///
 /// ### TLS Over Secured Remote SOCKS5
@@ -827,7 +919,9 @@ pub enum CompoundNearAcceptorConfig<TLS: TLSLoadServer> {
 /// ```
 #[derive(Clone, Debug, Deserialize, PartialEq, PartialOrd, Serialize)]
 #[serde(untagged)]
-pub enum CompoundNearConnectorConfig<TLS: TLSLoadClient> {
+pub enum CompoundResolvingNearConnectorConfig<TLS>
+where
+    TLS: TLSLoadClient {
     /// UNIX socket channel.
     ///
     /// The service will run as a separate process, and will
@@ -835,7 +929,7 @@ pub enum CompoundNearConnectorConfig<TLS: TLSLoadClient> {
     #[serde(rename_all = "kebab-case")]
     Unix {
         /// Unix socket configuration.
-        unix_stream: UnixNearConnectorConfig
+        unix_stream: UnixNearChannelConfig
     },
     /// TCP Channel.
     ///
@@ -843,7 +937,7 @@ pub enum CompoundNearConnectorConfig<TLS: TLSLoadClient> {
     /// TCP connection.
     TCP {
         /// TCP socket configuration.
-        tcp: TCPNearConnectorConfig
+        tcp: TCPResolvingNearConnectorConfig
     },
     /// TLS channel.
     ///
@@ -862,6 +956,369 @@ pub enum CompoundNearConnectorConfig<TLS: TLSLoadClient> {
     }
 }
 
+/// Compound client-side near channel partial configuration.
+///
+/// This represents the configuration for
+/// [`CompoundNearConnector`](crate::near::compound::CompoundNearConnector)s.
+/// These allow any of the client-side near channel types
+/// provided by this package to be configured as a near channel
+/// connector.  This includes the following channel types:
+///
+/// - [`UnixNearConnector`](crate::near::unix::UnixNearConnector)
+///
+/// - [`TCPNearConnector`](crate::near::tcp::TCPNearConnector)
+///
+/// - [`TLSNearConnector`](crate::near::tls::TLSNearConnector)
+///
+/// - [`SOCKS5NearConnector`](crate::near::socks5::SOCKS5NearConnector)
+///
+/// Compound near channel can also be configured recursively, allowing
+/// for arbitrarily-complex nested channel configurations.
+///
+/// # YAML Format
+///
+/// The YAML format has four options, each corresponding to the four
+/// different channel types:
+///
+/// - `unix-stream`: Contains a [`UnixNearConnectorPartialConfig`], and creates
+///   a [`UnixNearConnector`](crate::near::unix::UnixNearConnector).
+///
+/// - `tcp`: Contains a [`TCPResolvingNearConnectorPartialConfig`], and creates
+///   a [`TCPResolvingNearConnector`](crate::near::tcp::TCPResolvingNearConnector).
+///
+/// - `tls`: Contains a [`TLSNearConnectorConfig`], and creates a
+///   [`TLSNearConnector`](crate::near::tls::TLSNearConnector).  The underlying
+///   channel configuration of this structure is another instance of
+///   `CompoundNearConnectorPartialConfig`.
+///
+/// - `socks5-tcp`: Contains a [`SOCKS5ConnectConfig`], and creates a
+///   [`SOCKS5NearConnector`](crate::near::socks5::SOCKS5NearConnector). The
+///   channel configuration under the `proxy` of this structure is another
+///   instance of `CompoundNearConnectorPartialConfig`.
+///
+/// ## Examples
+///
+/// The following are examples of different possible configurations.
+/// Note that because of the recursive nature of compound near channel
+/// configurations, there are many more possibilities.
+///
+/// ### TLS Over Local SOCKS5
+///
+/// The following configuration shows a TLS connection going through a
+/// SOCKS5 proxy, which is reached via a Unix socket:
+///
+/// ```yaml
+/// tls:
+///   cipher-suites:
+///     - TLS_AES_256_GCM_SHA384
+///   key-exchange-groups:
+///     - P-521
+///     - P-384
+///   signature-algorithms:
+///     - ecdsa_secp521r1_sha512
+///     - ecdsa_secp384r1_sha384
+///   client-cert: /etc/ssl/certs/client-cert.pem
+///   client-cert-chain: /etc/ssl/certs/client-chain.pem
+///   client-key: /etc/ssl/private/client-key.pem
+///   trust-root:
+///     root-certs:
+///       - /etc/ssl/certs/server-ca-cert.pem
+///     crls:
+///       - /etc/ssl/crls/server-ca-crl.pem
+///   socks5-tcp:
+///     proxy:
+///       unix-stream:
+///         path: /var/run/proxy/proxy.sock
+/// ```
+///
+/// ### TLS Over Secured Remote SOCKS5
+///
+/// The following configuration shows a TLS connection going through a
+/// SOCKS5 proxy, which is reached via a second TLS connection over TCP:
+///
+/// ```yaml
+/// tls:
+///   cipher-suites:
+///     - TLS_AES_256_GCM_SHA384
+///   key-exchange-groups:
+///     - P-521
+///     - P-384
+///   signature-algorithms:
+///     - ecdsa_secp521r1_sha512
+///     - ecdsa_secp384r1_sha384
+///   client-cert: /etc/ssl/certs/client-cert.pem
+///   client-cert-chain: /etc/ssl/certs/client-chain.pem
+///   client-key: /etc/ssl/private/client-key.pem
+///   trust-root:
+///     dirs:
+///       - /etc/ssl/CA/
+///   socks5:
+///     proxy:
+///       tls:
+///         cipher-suites:
+///           - TLS_AES_256_GCM_SHA384
+///         key-exchange-groups:
+///           - P-521
+///           - P-384
+///         signature-algorithms:
+///           - ecdsa_secp521r1_sha512
+///           - ecdsa_secp384r1_sha384
+///         verify-endpoint: test.example.com
+///         trust-root:
+///           root-certs:
+///             - /etc/ssl/certs/proxy-ca-cert.pem
+///           crls:
+///             - /etc/ssl/crls/proxy-ca-crl.pem
+///         tcp:
+///           addr: proxy.example.com
+///           port: 9050
+/// ```
+///
+/// ### Double SOCKS5 Proxies
+///
+/// The following configuration shows a connection going through *two*
+/// SOCKS5 proxies (no TLS configurations are included here), the
+/// first layer being a GSSAPI-authenticated proxy at
+/// `proxy.example.com`, and the second being a password-authenticated
+/// proxy at `tor.nowhere.com`:
+///
+/// ```yaml
+/// socks5:
+///   proxy:
+///     socks5:
+///       proxy:
+///         tcp:
+///           addr: proxy.example.com
+///           port: 8888
+///       target:
+///         addr: tor.nowhere.com
+///         port: 9050
+///       auth: gssapi
+///   auth:
+///     username: test
+///     password: abc123
+/// ```
+#[derive(Clone, Debug, PartialEq, PartialOrd, Serialize)]
+#[serde(untagged)]
+pub enum CompoundResolvingNearConnectorPartialConfig<TLS: TLSLoadClient> {
+    /// UNIX socket channel.
+    ///
+    /// The service will run as a separate process, and will
+    /// communicate via a UNIX domain socket.
+    #[serde(rename_all = "kebab-case")]
+    Unix {
+        /// Unix socket configuration.
+        unix_stream: Option<UnixNearConnectorPartialConfig>
+    },
+    /// TCP Channel.
+    ///
+    /// The service will run separately, and will communicate via a
+    /// TCP connection.
+    TCP {
+        /// TCP socket configuration.
+        tcp: Option<TCPResolvingNearConnectorPartialConfig>
+    },
+    /// TLS channel.
+    ///
+    /// The service will run separately, and will communicate via a
+    /// TLS connection.
+    #[serde(rename_all = "kebab-case")]
+    TLS {
+        /// TLS session negotiation configuration.
+        tls: TLSChannelConfig<TLS, Box<Self>>
+    },
+    /// SOCKS5 proxy channel.
+    #[serde(rename_all = "kebab-case")]
+    SOCKS5 {
+        /// SOCKS5 session negotiation configuration.
+        socks5_tcp: SOCKS5ConnectPartialConfig<
+            Box<CompoundResolvingNearConnectorConfig<TLS>>
+        >
+    }
+}
+
+/// Compound client-side near channel partial configuration.
+///
+/// This represents the configuration for
+/// [`CompoundNearConnector`](crate::near::compound::CompoundNearConnector)s.
+/// These allow any of the client-side near channel types
+/// provided by this package to be configured as a near channel
+/// connector.  This includes the following channel types:
+///
+/// - [`UnixNearConnector`](crate::near::unix::UnixNearConnector)
+///
+/// - [`TCPNearConnector`](crate::near::tcp::TCPNearConnector)
+///
+/// - [`TLSNearConnector`](crate::near::tls::TLSNearConnector)
+///
+/// - [`SOCKS5NearConnector`](crate::near::socks5::SOCKS5NearConnector)
+///
+/// Compound near channels can also be configured recursively, allowing
+/// for arbitrarily-complex nested channel configurations.
+///
+/// # YAML Format
+///
+/// The YAML format has four options, each corresponding to the four
+/// different channel types:
+///
+/// - `unix-stream`: Contains a [`UnixNearConnectorPartialConfig`], and creates
+///   a [`UnixNearConnector`](crate::near::unix::UnixNearConnector).
+///
+/// - `tcp`: Contains a [`TCPNearConnectorPartialConfig`], and creates a
+///   [`TCPNearConnector`](crate::near::tcp::TCPNearConnector).
+///
+/// - `tls`: Contains a [`TLSNearConnectorConfig`], and creates a
+///   [`TLSNearConnector`](crate::near::tls::TLSNearConnector).  The underlying
+///   channel configuration of this structure is another instance of
+///   `CompoundNearConnectorPartialConfig`.
+///
+/// - `socks5-tcp`: Contains a [`SOCKS5ConnectConfig`], and creates a
+///   [`SOCKS5NearConnector`](crate::near::socks5::SOCKS5NearConnector). The
+///   channel configuration under the `proxy` of this structure is another
+///   instance of `CompoundNearConnectorPartialConfig`.
+///
+/// ## Examples
+///
+/// The following are examples of different possible configurations.
+/// Note that because of the recursive nature of compound near channel
+/// configurations, there are many more possibilities.
+///
+/// ### TLS Over Local SOCKS5
+///
+/// The following configuration shows a TLS connection going through a
+/// SOCKS5 proxy, which is reached via a Unix socket:
+///
+/// ```yaml
+/// tls:
+///   cipher-suites:
+///     - TLS_AES_256_GCM_SHA384
+///   key-exchange-groups:
+///     - P-521
+///     - P-384
+///   signature-algorithms:
+///     - ecdsa_secp521r1_sha512
+///     - ecdsa_secp384r1_sha384
+///   client-cert: /etc/ssl/certs/client-cert.pem
+///   client-cert-chain: /etc/ssl/certs/client-chain.pem
+///   client-key: /etc/ssl/private/client-key.pem
+///   trust-root:
+///     root-certs:
+///       - /etc/ssl/certs/server-ca-cert.pem
+///     crls:
+///       - /etc/ssl/crls/server-ca-crl.pem
+///   socks5-tcp:
+///     proxy:
+///       unix-stream:
+///         path: /var/run/proxy/proxy.sock
+/// ```
+///
+/// ### TLS Over Secured Remote SOCKS5
+///
+/// The following configuration shows a TLS connection going through a
+/// SOCKS5 proxy, which is reached via a second TLS connection over TCP:
+///
+/// ```yaml
+/// tls:
+///   cipher-suites:
+///     - TLS_AES_256_GCM_SHA384
+///   key-exchange-groups:
+///     - P-521
+///     - P-384
+///   signature-algorithms:
+///     - ecdsa_secp521r1_sha512
+///     - ecdsa_secp384r1_sha384
+///   client-cert: /etc/ssl/certs/client-cert.pem
+///   client-cert-chain: /etc/ssl/certs/client-chain.pem
+///   client-key: /etc/ssl/private/client-key.pem
+///   trust-root:
+///     dirs:
+///       - /etc/ssl/CA/
+///   socks5:
+///     proxy:
+///       tls:
+///         cipher-suites:
+///           - TLS_AES_256_GCM_SHA384
+///         key-exchange-groups:
+///           - P-521
+///           - P-384
+///         signature-algorithms:
+///           - ecdsa_secp521r1_sha512
+///           - ecdsa_secp384r1_sha384
+///         verify-endpoint: test.example.com
+///         trust-root:
+///           root-certs:
+///             - /etc/ssl/certs/proxy-ca-cert.pem
+///           crls:
+///             - /etc/ssl/crls/proxy-ca-crl.pem
+///         tcp:
+///           addr: 127.0.0.1
+///           port: 9050
+/// ```
+///
+/// ### Double SOCKS5 Proxies
+///
+/// The following configuration shows a connection going through *two*
+/// SOCKS5 proxies (no TLS configurations are included here), the
+/// first layer being a GSSAPI-authenticated proxy at
+/// `proxy.example.com`, and the second being a password-authenticated
+/// proxy at `tor.nowhere.com`:
+///
+/// ```yaml
+/// socks5:
+///   proxy:
+///     socks5:
+///       proxy:
+///         tcp:
+///           addr: proxy.example.com
+///           port: 8888
+///       target:
+///         addr: tor.nowhere.com
+///         port: 9050
+///       auth: gssapi
+///   auth:
+///     username: test
+///     password: abc123
+/// ```
+#[derive(Clone, Debug, PartialEq, PartialOrd, Serialize)]
+#[serde(untagged)]
+pub enum CompoundNearConnectorPartialConfig<TLS: TLSLoadClient> {
+    /// UNIX socket channel.
+    ///
+    /// The service will run as a separate process, and will
+    /// communicate via a UNIX domain socket.
+    #[serde(rename_all = "kebab-case")]
+    Unix {
+        /// Unix socket configuration.
+        unix_stream: Option<UnixNearConnectorPartialConfig>
+    },
+    /// TCP Channel.
+    ///
+    /// The service will run separately, and will communicate via a
+    /// TCP connection.
+    #[serde(rename_all = "kebab-case")]
+    TCP {
+        /// TCP socket configuration.
+        tcp: Option<TCPNearConnectorPartialConfig>
+    },
+    /// TLS channel.
+    ///
+    /// The service will run separately, and will communicate via a
+    /// TLS connection.
+    #[serde(rename_all = "kebab-case")]
+    TLS {
+        /// TLS session negotiation configuration.
+        tls: TLSChannelConfig<TLS, Box<Self>>
+    },
+    /// SOCKS5 proxy channel.
+    #[serde(rename_all = "kebab-case")]
+    SOCKS5 {
+        /// SOCKS5 session negotiation configuration.
+        socks5_tcp: SOCKS5ConnectPartialConfig<
+            Box<CompoundResolvingNearConnectorConfig<TLS>>
+        >
+    }
+}
+
 /// DTLS far-link channel configuration.
 ///
 /// This holds common configuration information for far-link channels
@@ -872,10 +1329,10 @@ pub enum CompoundNearConnectorConfig<TLS: TLSLoadClient> {
 ///
 /// The YAML format has two groups of fields:
 ///
-/// - A [TLSChannelConfig] structure with [TLSPeerConfig] as its `TLS`
+/// - A [`TLSChannelConfig`] structure with [`TLSPeerConfig`] as its `TLS`
 ///   parameter, which is flattened.
 ///
-/// - An optional [Retry] configuration, describing how to retry failed
+/// - An optional [`Retry`] configuration, describing how to retry failed
 ///   negotiation attempts.
 ///
 /// ## Examples
@@ -885,7 +1342,7 @@ pub enum CompoundNearConnectorConfig<TLS: TLSLoadClient> {
 /// ### Full Specification
 ///
 /// The following is an example of the YAML format with a
-/// [UDPFarChannelConfig] as the underlying channel configuration
+/// [`UDPFarChannelConfig`] as the underlying channel configuration
 /// with all fields represented:
 ///
 /// ```yaml
@@ -912,7 +1369,7 @@ pub enum CompoundNearConnectorConfig<TLS: TLSLoadClient> {
 /// ### Minimal Specification
 ///
 /// The following is a minimal configuration with a
-/// [TCPNearAcceptorConfig] as the underlying channel configuration:
+/// [`TCPNearAcceptorConfig`] as the underlying channel configuration:
 ///
 /// ```yaml
 /// trust-root:
@@ -929,28 +1386,376 @@ pub enum CompoundNearConnectorConfig<TLS: TLSLoadClient> {
 #[serde(rename = "dtls")]
 #[serde(rename_all = "kebab-case")]
 pub struct DTLSFarChannelConfig<Inner> {
-    #[serde(default)]
-    retry: Retry,
     #[serde(flatten)]
     tls: TLSChannelConfig<TLSPeerConfig, Inner>
+}
+
+/// [`Negotiator`](constellation_common::net::Negotiator) parameter for
+/// [`DTLSFarChannel`](crate::far::dtls::DTLSFarChannel).
+///
+/// # YAML Format
+///
+/// The YAML format has two fields, both one of which is madatory:
+///
+/// - `verify-endpoint`: The verification endpoint for DTLS sesssions.
+///
+/// - `inner`: The inner channel's outbound negotiation parameters. This field
+///   is optional
+///
+/// # Examples
+///
+/// The following example is a minimal configuration setting a verify
+/// endpoint:
+/// ```yaml
+/// verify-endpoint: example.com
+/// ```
+#[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
+#[serde(rename = "dtls-param")]
+#[serde(rename_all = "kebab-case")]
+pub struct DTLSOutboundParam<Inner> {
+    verify_endpoint: IPEndpointAddr,
+    #[serde(default)]
+    inner: Inner
+}
+
+/// Configuration object for a [`Flows`](crate::far::flows::Flows).
+///
+/// This provides size hints for various buffers in
+/// [`Flows`](crate::far::flows::Flows).
+///
+/// # YAML Format
+///
+/// The YAML format contains four fields, only one of which is mandatory:
+///
+/// - `msg-size`: The maximum size of messages.
+///
+/// - `buf-size`: The size hint for the message backlog.
+///
+/// - `num-flows`: The expected number of flows live at any point.
+///
+/// - `num-negotiations`: The expected number of negotiations live at any point.
+///
+/// # Examples
+///
+/// The following is a minimal example:
+/// ```yaml
+/// msg-size: 1500
+/// ```
+///
+/// The following is an example with all fields:
+/// ```yaml
+/// msg-size: 1500
+/// buf-size: 1024
+/// num-flows: 32
+/// num-negotiations: 32
+/// ```
+#[derive(Clone, Debug, Deserialize, PartialEq, PartialOrd, Serialize)]
+#[serde(rename = "dtls")]
+#[serde(rename_all = "kebab-case")]
+pub struct FlowsConfig {
+    msg_size: usize,
+    #[serde(default)]
+    buf_size: Option<usize>,
+    #[serde(default)]
+    num_flows: Option<usize>,
+    #[serde(default)]
+    num_negotiations: Option<usize>
+}
+
+/// Configuration object for an outbound-only
+/// [`NearChannel`](crate::near::NearChannel) in a
+/// [`NearChannels`](crate::near::channels::NearChannels).
+///
+/// # YAML Format
+///
+/// The YAML format has the following fields:
+///
+/// - `id`: An ID tag for this channel.
+///
+/// - `authn`: The outbound session authenticator configuration specific to this
+///   entry.  This will override the default configuration if present.
+///
+/// - `encoder`: The [`Encoder`](constellation_common::codec::Encoder)
+///   configuration specific to this entry. This will override the default
+///   configuration if present.
+///
+/// - `decoder`: The [`Decoder`](constellation_common::codec::Decoder)
+///   configuration specific to this entry. This will override the default
+///   configuration if present.
+///
+/// - `retry`: [`Retry`] configuration for establishing sessions. This field is
+///   optional.
+///
+/// - `num-sessions`: Size hint for total anticipated number of sessions.  This
+///   field is optional.
+///
+/// Additionally, the YAML format will incorporate channel-specific
+/// configuration fields.
+#[derive(Clone, Debug, Deserialize, PartialEq, PartialOrd, Serialize)]
+#[serde(rename = "near-channels-outbound-entry")]
+#[serde(rename_all = "kebab-case")]
+pub struct NearChannelOutboundEntryConfig<Out, AuthN, Enc, Dec>
+where
+    Enc: Default,
+    Dec: Default {
+    /// Channel ID.
+    id: String,
+    /// Outbound connector configuration.
+    #[serde(flatten)]
+    connect: Out,
+    /// Entry-specific authenticator configuration.
+    #[serde(
+        default = "NearChannelOutboundEntryConfig::<Out, AuthN, Enc, Dec>::default_authn"
+    )]
+    authn: Option<AuthN>,
+    #[serde(default)]
+    encoder: Option<Enc>,
+    #[serde(default)]
+    decoder: Option<Dec>,
+    /// Retry configuration for connections.
+    #[serde(default)]
+    retry: Option<Retry>,
+    /// Size hint for number of sessions.
+    #[serde(default)]
+    num_sessions: Option<usize>
+}
+
+/// Configuration object for an inbound-only
+/// [`NearChannel`](crate::near::NearChannel) in a
+/// [`NearChannels`](crate::near::channels::NearChannels).
+///
+/// # YAML Format
+///
+/// The YAML format has the following fields:
+///
+/// - `id`: An ID tag for this channel.
+///
+/// - `authn`: The inbound session authenticator configuration specific to this
+///   entry.  This will override the default configuration if present.
+///
+/// - `encoder`: The [`Encoder`](constellation_common::codec::Encoder)
+///   configuration specific to this entry. This will override the default
+///   configuration if present.
+///
+/// - `decoder`: The [`Decoder`](constellation_common::codec::Decoder)
+///   configuration specific to this entry. This will override the default
+///   configuration if present.
+///
+/// - `retry`: [`Retry`] configuration for establishing sessions. This field is
+///   optional.
+///
+/// - `num-sessions`: Size hint for total anticipated number of sessions.  This
+///   field is optional.
+///
+/// Additionally, the YAML format will incorporate channel-specific
+/// configuration fields.
+#[derive(Clone, Debug, Deserialize, PartialEq, PartialOrd, Serialize)]
+#[serde(rename = "near-channels-inbound-entry")]
+#[serde(rename_all = "kebab-case")]
+pub struct NearChannelInboundEntryConfig<In, AuthN, Enc, Dec>
+where
+    Enc: Default,
+    Dec: Default {
+    /// Channel ID.
+    id: String,
+    /// Inbound acceptor configuration.
+    #[serde(flatten)]
+    listen: In,
+    /// Entry-specific authenticator configuration.
+    #[serde(
+        default = "NearChannelInboundEntryConfig::<In, AuthN, Enc, Dec>::default_authn"
+    )]
+    authn: Option<AuthN>,
+    #[serde(default)]
+    encoder: Option<Enc>,
+    #[serde(default)]
+    decoder: Option<Dec>,
+    /// Retry configuration for connections.
+    #[serde(default)]
+    retry: Option<Retry>,
+    /// Size hint for number of sessions.
+    #[serde(default)]
+    num_sessions: Option<usize>
+}
+
+/// Configuration object for a duplex (inbound and outbound)
+/// [`NearChannel`](crate::near::NearChannel) in a
+/// [`NearChannels`](crate::near::channels::NearChannels).
+///
+/// # YAML Format
+///
+/// The YAML format has the following fields:
+///
+/// - `id`: An ID tag for this channel.
+///
+/// - `outbound-authn`: The outbound session authenticator configuration
+///   specific to this entry.  This will override the default configuration if
+///   present.
+///
+/// - `inbound-authn`: The inbound session authenticator configuration specific
+///   to this entry.  This will override the default configuration if present.
+///
+/// - `encoder`: The [`Encoder`](constellation_common::codec::Encoder)
+///   configuration specific to this entry. This will override the default
+///   configuration if present.
+///
+/// - `decoder`: The [`Decoder`](constellation_common::codec::Decoder)
+///   configuration specific to this entry. This will override the default
+///   configuration if present.
+///
+/// - `retry`: [`Retry`] configuration for establishing sessions. This field is
+///   optional.
+///
+/// - `num-sessions`: Size hint for total anticipated number of sessions.  This
+///   field is optional.
+///
+/// Additionally, the YAML format will incorporate channel-specific
+/// configuration fields.
+#[derive(Clone, Debug, Deserialize, PartialEq, PartialOrd, Serialize)]
+#[serde(rename = "near-channels-duplex-entry")]
+#[serde(rename_all = "kebab-case")]
+pub struct NearChannelDuplexEntryConfig<In, Out, InAuthN, OutAuthN, Enc, Dec>
+where
+    Enc: Default,
+    Dec: Default {
+    /// Channel ID.
+    id: String,
+    /// Inbound acceptor configuration.
+    listen: In,
+    /// Outbound connector configuration.
+    connect: Out,
+    /// Entry-specific authenticator configuration.
+    #[serde(
+        default = "NearChannelDuplexEntryConfig::<In, Out, InAuthN, OutAuthN, Enc, Dec>::default_in_authn"
+    )]
+    inbound_authn: Option<InAuthN>,
+    /// Entry-specific authenticator configuration.
+    #[serde(
+        default = "NearChannelDuplexEntryConfig::<In, Out, InAuthN, OutAuthN, Enc, Dec>::default_out_authn"
+    )]
+    outbound_authn: Option<OutAuthN>,
+    #[serde(default)]
+    encoder: Option<Enc>,
+    #[serde(default)]
+    decoder: Option<Dec>,
+    /// Retry configuration for connections.
+    #[serde(default)]
+    retry: Option<Retry>,
+    /// Size hint for number of sessions.
+    #[serde(default)]
+    num_sessions: Option<usize>
+}
+
+/// Configuration object for a
+/// [`NearChannel`](crate::near::NearChannel) in a
+/// [`NearChannels`](crate::near::channels::NearChannels).
+///
+/// # YAML Format
+///
+/// The YAML format has three variants:
+///
+/// - `inbound`: A [`NearChannelInboundEntryConfig`].
+///
+/// - `outbound`: A [`NearChannelOutboundEntryConfig`].
+///
+/// - `duplex`: A [`NearChannelDuplexEntryConfig`].
+#[derive(Clone, Debug, Deserialize, PartialEq, PartialOrd, Serialize)]
+#[serde(rename = "near-channels-entry")]
+#[serde(untagged)]
+pub enum NearChannelEntryConfig<In, Out, InAuthN, OutAuthN, Enc, Dec>
+where
+    Enc: Default,
+    Dec: Default {
+    /// Inbound-only channel entry.
+    Inbound {
+        /// The inbound-only channel entry configuration.
+        inbound: NearChannelInboundEntryConfig<In, InAuthN, Enc, Dec>
+    },
+    /// Outbound-only channel entry.
+    Outbound {
+        /// The outbound-only channel entry configuration.
+        outbound: NearChannelOutboundEntryConfig<Out, OutAuthN, Enc, Dec>
+    },
+    /// Duplex channel entry.
+    Duplex {
+        /// The duplex channel entry configuration.
+        duplex:
+            NearChannelDuplexEntryConfig<In, Out, InAuthN, OutAuthN, Enc, Dec>
+    }
+}
+
+/// Configuration object for a
+/// [`NearChannels`](crate::near::channels::NearChannels).
+///
+/// This is the top-level configuration object for a set of
+/// [`NearChannel`](crate::near::NearChannel)s.
+///
+/// # YAML Format
+///
+/// The YAML format has the following fields:
+///
+/// - `channels`: An array of [`NearChannelEntryConfig`]s, defining the
+///   channels.
+///
+/// - `default-inbound-authn`: The default inbound session authenticator
+///   configuration.
+///
+/// - `default-outbound-authn`: The default outbound session authenticator
+///   configuration.
+///
+/// - `encoder`: The default [`Encoder`](constellation_common::codec::Encoder)
+///   configuration. This field is optional.
+///
+/// - `decoder`: The default [`Decoder`](constellation_common::codec::Decoder)
+///   configuration. This field is optional.
+///
+/// - `default-retry`: The default [`Retry`] configuration.  This field is
+///   optional.
+///
+/// - `default-num-session`: The default maximum expected number of sessions.
+///   This is a size hint, and will not break things if it is wrong.  This field
+///   is optional.
+#[derive(Clone, Debug, Deserialize, PartialEq, PartialOrd, Serialize)]
+#[serde(rename = "near-channels-config")]
+#[serde(rename_all = "kebab-case")]
+pub struct NearChannelsConfig<In, Out, InAuthN, OutAuthN, Enc, Dec>
+where
+    Enc: Default,
+    Dec: Default {
+    /// Configuration of all channels.
+    channels: Vec<NearChannelEntryConfig<In, Out, InAuthN, OutAuthN, Enc, Dec>>,
+    /// Default authentication configuration.
+    default_inbound_authn: InAuthN,
+    default_outbound_authn: OutAuthN,
+    #[serde(default)]
+    default_encoder: Enc,
+    #[serde(default)]
+    default_decoder: Dec,
+    /// Default retry configuration.
+    #[serde(
+        default = "NearChannelsConfig::<In, Out, InAuthN, OutAuthN, Enc, Dec>::default_retry_value"
+    )]
+    default_retry: Retry,
+    #[serde(default)]
+    default_num_sessions: Option<usize>
 }
 
 /// Name resolution configuration.
 ///
 /// This controls how often DNS names are resolved, how retries work,
 /// and what the address preference is.  This is used primarily to
-/// configure a [Resolver](crate::resolve::Resolver).
+/// configure a [`Resolver`](crate::resolve::Resolver).
 ///
 /// # YAML Format
 ///
-/// The YAML format has three fields.  There is also a [Default]
+/// The YAML format has three fields.  There is also a [`Default`]
 /// instance, which provides default values.  The fields are:
 ///
 /// - `renewal`: The renewal period in seconds, after which names will be
 ///   re-resolved.  The default is 10800 seconds, or 3 hours.
 ///
-/// - `retry`: The [Retry] configuration for failed resolutions.  The default
-///   instance for `Retry` will be used if this field is absent.
+/// - `retry`: The [`Retry`] configuration for failed resolutions.  The default
+///   instance for [`Retry`] will be used if this field is absent.
 ///
 /// ## Examples
 ///
@@ -989,15 +1794,16 @@ pub struct ResolverConfig {
 ///   two fields, both of which are mandatory:
 ///
 ///   - `username`: The username, as a string.
+///
 ///   - `password`: The password, as a string.
 ///
 /// - GSSAPI authentication: a GSSAPI specification can be given in one of two
 ///   ways.
 ///
-///   - A field named `gssapi`, which contains a [ClientGSSAPIConfig].
+///   - A field named `gssapi`, which contains a [`ClientGSSAPIConfig`].
 ///
-///   - The string `gssapi`, which will yield the [Default] configuration for a
-///     `ClientGSSAPIConfig`.
+///   - The string `gssapi`, which will yield the [`Default`] configuration for
+///     a [`ClientGSSAPIConfig`].
 ///
 /// ## Examples
 ///
@@ -1087,10 +1893,10 @@ enum SOCKS5AuthNIntermediate {
 /// - `proxy`: The underlying channel configuration for connecting to the SOCKS5
 ///   proxy.  Note that this is a *near*-link, not a far-link.
 ///
-/// - `forward`: A [SocketAddr], specifying the datagram channel through which
+/// - `forward`: A [`SocketAddr`], specifying the datagram channel through which
 ///   forwarded traffic will be sent to the proxy.  This field is flattened
 ///
-/// - `auth`: A [SOCKS5AuthNConfig], specifying how to authenticate to the
+/// - `auth`: A [`SOCKS5AuthNConfig`], specifying how to authenticate to the
 ///   SOCKS5 proxy.
 ///
 /// ## Examples
@@ -1100,7 +1906,7 @@ enum SOCKS5AuthNIntermediate {
 /// ### Full Specification
 ///
 /// The following is an example of the YAML format with a
-/// [TCPNearAcceptorConfig] as the proxy channel configuration
+/// [`TCPNearAcceptorConfig`] as the proxy channel configuration
 /// with all fields represented:
 ///
 /// ```yaml
@@ -1134,7 +1940,7 @@ enum SOCKS5AuthNIntermediate {
 /// ### Minimal Specification
 ///
 /// The following is a minimal configuration with a
-/// [TCPNearAcceptorConfig] as the underlying channel configuration:
+/// [`TCPNearAcceptorConfig`] as the underlying channel configuration:
 ///
 /// ```yaml
 /// proxy:
@@ -1151,7 +1957,7 @@ enum SOCKS5AuthNIntermediate {
 /// ## Nested SOCKS5 Configurations
 ///
 /// `SOCKS5AssocConfig` involves *two* sub-channels, one of which is a
-/// near-link (the connection to the proxy), and the other a far-link
+/// near channel (the connection to the proxy), and the other a far-link
 /// (the UDP forwarding channel).  There is *no* automatic translation
 /// or coupling between these two sub-channels that is not established
 /// by the configuration, which has significant implications for
@@ -1164,7 +1970,7 @@ enum SOCKS5AuthNIntermediate {
 /// connection to the second proxy will likely have to be made through
 /// the first as well.
 ///
-/// The following configuration (using [CompoundFarChannelConfig])
+/// The following configuration (using [`CompoundFarChannelConfig`])
 /// shows the correct way to configure a double-proxy configuration
 /// where the first proxy must be used for both TCP *and* UDP:
 ///
@@ -1256,7 +2062,7 @@ enum SOCKS5AuthNIntermediate {
 /// the forwarding UDP address obtained from that negotiation.  As
 /// with the previous misconfiguration, this traffic will be blocked
 /// in most situations that require such a double-proxy.  Similarly,
-/// if the first proxy is providing anonymity, this misconfiguratiow
+/// if the first proxy is providing anonymity, this misconfiguration
 /// will bypass any such protections.
 #[derive(Clone, Debug, Deserialize, PartialEq, PartialOrd, Serialize)]
 #[serde(rename = "socks5")]
@@ -1273,10 +2079,10 @@ pub struct SOCKS5AssocConfig<Proxy, Datagram> {
     proxy: Proxy
 }
 
-/// SOCKS5 near-link connector configuration.
+/// SOCKS5 near channel connector configuration.
 ///
 /// This holds common configuration information for client-side
-/// near-link channels over a SOCKS5 proxy.
+/// near channels over a SOCKS5 proxy.
 ///
 /// # YAML Format
 ///
@@ -1285,10 +2091,10 @@ pub struct SOCKS5AssocConfig<Proxy, Datagram> {
 /// - `proxy`: The underlying channel configuration for connecting to the SOCKS5
 ///   proxy.
 ///
-/// - `target`: An [IPEndpoint], specifying the endpoint to which the proxy will
-///   connect.
+/// - `target`: An [`IPEndpoint`], specifying the endpoint to which the proxy
+///   will connect.
 ///
-/// - `auth`: A [SOCKS5AuthNConfig], specifying how to authenticate to the
+/// - `auth`: A [`SOCKS5AuthNConfig`], specifying how to authenticate to the
 ///   SOCKS5 proxy.
 ///
 /// ## Examples
@@ -1298,7 +2104,7 @@ pub struct SOCKS5AssocConfig<Proxy, Datagram> {
 /// ### Full Specification
 ///
 /// The following is an example of the YAML format with a
-/// [TCPNearAcceptorConfig] as the proxy channel configuration
+/// [`TCPNearAcceptorConfig`] as the proxy channel configuration
 /// with all fields represented:
 ///
 /// ```yaml
@@ -1320,11 +2126,8 @@ pub struct SOCKS5AssocConfig<Proxy, Datagram> {
 ///       factor: 400
 ///       exp-base: 2.0
 ///       exp-factor: 2.0
-///   addr: proxy.example.com
-///   port: 9050
-/// target:
-///   addr: en.wikipedia.org
-///   port: 443
+///   addr: proxy.example.com:9050
+/// target: en.wikipedia.org:443
 /// password:
 ///   username: user
 ///   password: abc123
@@ -1333,15 +2136,12 @@ pub struct SOCKS5AssocConfig<Proxy, Datagram> {
 /// ### Minimal Specification
 ///
 /// The following is a minimal configuration with a
-/// [TCPNearAcceptorConfig] as the underlying channel configuration:
+/// [`TCPNearAcceptorConfig`] as the underlying channel configuration:
 ///
 /// ```yaml
 /// proxy:
-///   addr: proxy.example.com
-///   port: 9050
-/// target:
-///   addr: en.wikipedia.org
-///   port: 443
+///   addr: proxy.example.com:9050
+/// target: en.wikipedia.org:443
 /// auth:
 ///   password:
 ///     username: user
@@ -1360,38 +2160,82 @@ pub struct SOCKS5ConnectConfig<Proxy> {
     proxy: Proxy
 }
 
-/// Parameters used to create a
-/// [ThreadedFlows](crate::far::flows::ThreadedFlows).
+/// SOCKS5 near channel connector configuration, without a target.
 ///
-/// This allows the size of the various components of `ThreadedFlows`
-/// to be configured.
+/// This holds common configuration information for client-side
+/// near channels over a SOCKS5 proxy.  A target endpoint is not provided.
 ///
 /// # YAML Format
 ///
-/// The YAML format has two fields:
+/// The YAML format has three fields:
 ///
-///  - `flows-size-hint`: Estimate of the number of live flows.  This does not
-///    need to be completely accurate, and will only affect the number of
-///    allocations performed.
+/// - `proxy`: The underlying channel configuration for connecting to the SOCKS5
+///   proxy.
 ///
-///  - `packet-size`: Maximum size of incoming messages.  Incoming messages will
-///    be truncated to this size.
-#[derive(
-    Clone, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize,
-)]
-#[serde(rename = "threaded-flows-params")]
+/// - `auth`: A [`SOCKS5AuthNConfig`], specifying how to authenticate to the
+///   SOCKS5 proxy.
+///
+/// ## Examples
+///
+/// The following are example YAML configurations.
+///
+/// ### Full Specification
+///
+/// The following is an example of the YAML format with a
+/// [`TCPNearAcceptorConfig`] as the proxy channel configuration
+/// with all fields represented:
+///
+/// ```yaml
+/// proxy:
+///   retry:
+///     factor: 100
+///     exp-base: 2.0
+///     exp-factor: 1.0
+///     exp-rounds-cap: 20
+///     linear-factor: 1.0
+///     linear-rounds-cap: 50
+///     max-random: 100
+///     addend: 50
+///   resolve:
+///     addr-policy:
+///       - ipv6
+///     renewal: 3600000
+///     retry:
+///       factor: 400
+///       exp-base: 2.0
+///       exp-factor: 2.0
+///   addr: proxy.example.com:9050
+/// password:
+///   username: user
+///   password: abc123
+/// ```
+///
+/// ### Minimal Specification
+///
+/// The following is a minimal configuration with a
+/// [`TCPNearAcceptorConfig`] as the underlying channel configuration:
+///
+/// ```yaml
+/// proxy:
+///   addr: proxy.example.com:9050
+/// auth:
+///   password:
+///     username: user
+///     password: abc123
+/// ```
+#[derive(Clone, Debug, Deserialize, PartialEq, PartialOrd, Serialize)]
+#[serde(rename = "socks5")]
 #[serde(rename_all = "kebab-case")]
-pub struct ThreadedFlowsParams {
-    /// Size hint, should be roughly equal to the maximum number of live flows.
+pub struct SOCKS5ConnectPartialConfig<Proxy> {
+    /// Authentication mechanism to use.
     #[serde(default)]
-    flows_size_hint: Option<usize>,
-    /// Maximum size of incoming messages.
-    #[serde(default = "ThreadedFlowsParams::default_packet_size")]
-    packet_size: usize
+    auth: SOCKS5AuthNConfig,
+    /// Connection to the SOCKS5 proxy itself.
+    proxy: Proxy
 }
 
 /// Parameters used to create a
-/// [ThreadedNSNameCaches](crate::resolve::cache::ThreadedNSNameCaches).
+/// [`ThreadedNSNameCaches`](crate::resolve::cache::ThreadedNSNameCaches).
 ///
 /// All fields of this configuration object are optional, and this
 /// does not need to be configured in most uses.
@@ -1406,7 +2250,7 @@ pub struct ThreadedFlowsParams {
 ///
 ///  - `renewal`: Period of time at which name resolutions should be renewed.
 ///
-///  - `retry`: [Retry] configuration for retrying failed resolutions.
+///  - `retry`: [`Retry`] configuration for retrying failed resolutions.
 #[derive(Clone, Debug, Deserialize, PartialEq, PartialOrd, Serialize)]
 #[serde(rename = "threaded-name-caches")]
 #[serde(rename_all = "kebab-case")]
@@ -1418,13 +2262,15 @@ pub struct ThreadedNSNameCachesConfig {
     /// Interval at which the renewer thread will periodically try to
     /// refresh names.
     #[serde(default = "ThreadedNSNameCachesConfig::default_renewal")]
+    #[serde(deserialize_with = "Retry::deserialize_time")]
+    #[serde(serialize_with = "Retry::serialize_time")]
     renewal: Duration,
     /// Retry configuration for the renewer thread.
     #[serde(default)]
     retry: Retry
 }
 
-/// Unsafe configuration options for TCP near-link channels.
+/// Unsafe configuration options for TCP near channels.
 ///
 /// # YAML Format
 ///
@@ -1437,13 +2283,14 @@ pub struct ThreadedNSNameCachesConfig {
 #[serde(rename_all = "kebab-case")]
 pub struct TCPNearChannelConfigUnsafe {
     /// Allow IP addresses as credentials on this channel.
+    #[serde(rename = "allow-ip-addr-creds")]
     unsafe_allow_ip_addr_creds: bool
 }
 
-/// TCP socket near-link acceptor configuration.
+/// TCP socket near channel acceptor configuration.
 ///
 /// This holds common configuration information for server-side
-/// near-link channels over TCP sockets.
+/// near channels over TCP sockets.
 ///
 /// # YAML Format
 ///
@@ -1452,22 +2299,20 @@ pub struct TCPNearChannelConfigUnsafe {
 /// - `addr`: The IP address at which to listen.  Note that this cannot be a
 ///   domain name.
 ///
-/// - `port`: The port on which to listen.
+/// - `unsafe`: Unsafe options.
 ///
 /// ## Examples
 ///
 /// The following is an example of the YAML format:
 ///
 /// ```yaml
-/// addr: 0.0.0.0
-/// port: 5004
+/// addr: 0.0.0.0:5004
 /// ```
 ///
 /// The following is an IPv6-based configuration:
 ///
 /// ```yaml
-/// addr: ::0
-/// port: 5005
+/// addr: '[::0]:5005'
 /// ```
 #[derive(Clone, Debug, Deserialize, PartialEq, PartialOrd, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -1475,14 +2320,13 @@ pub struct TCPNearAcceptorConfig {
     #[serde(rename = "unsafe")]
     #[serde(default)]
     unsafe_opts: TCPNearChannelConfigUnsafe,
-    addr: IpAddr,
-    port: u16
+    addr: SocketAddr
 }
 
-/// TCP socket near-link connector configuration.
+/// TCP socket near channel connector configuration.
 ///
 /// This holds common configuration information for client-side
-/// near-link channels over TCP sockets.
+/// near channels over TCP sockets.
 ///
 /// # YAML Format
 ///
@@ -1490,15 +2334,16 @@ pub struct TCPNearAcceptorConfig {
 ///
 /// - The connection endpoint, which is flattened, giving two fields:
 ///
-///   - `addr`: The address at which to connect. (See
-///     [IPEndpointAddr](constellation_common::net::IPEndpointAddr).)
+///   - `addr`: The address at which to connect. (See [`IPEndpointAddr`].)
 ///
 ///   - `port`: The port on which to listen.
 ///
-/// - `retry`: A [Retry] configuration, specifying the policy for retrying
+/// - `retry`: A [`Retry`] configuration, specifying the policy for retrying
 ///   failed connections.
 ///
-/// - `resolve`: As [AddrsConfig], specifying how to resolve names.
+/// - `resolve`: As [`AddrsConfig`], specifying how to resolve names.
+///
+/// - `unsafe-opts`: Unsafe configuration options.
 ///
 /// ## Examples
 ///
@@ -1510,8 +2355,7 @@ pub struct TCPNearAcceptorConfig {
 /// represented:
 ///
 /// ```yaml
-/// addr: test.example.com
-/// port: 5006
+/// addr: test.example.com:5006
 /// retry:
 ///   factor: 100
 ///   exp-base: 2.0
@@ -1536,17 +2380,15 @@ pub struct TCPNearAcceptorConfig {
 /// The following is a minimal configuration:
 ///
 /// ```yaml
-/// addr: test.example.com
-/// port: 5007
+/// addr: test.example.com:5007
 /// ```
 #[derive(Clone, Debug, Deserialize, PartialEq, PartialOrd, Serialize)]
 #[serde(rename_all = "kebab-case")]
-pub struct TCPNearConnectorConfig {
+pub struct TCPResolvingNearConnectorConfig {
     #[serde(rename = "unsafe")]
     #[serde(default)]
     unsafe_opts: TCPNearChannelConfigUnsafe,
-    #[serde(flatten)]
-    endpoint: IPEndpoint,
+    addr: IPEndpoint,
     /// Retry spec.
     #[serde(default)]
     retry: Retry,
@@ -1555,11 +2397,101 @@ pub struct TCPNearConnectorConfig {
     resolve: AddrsConfig
 }
 
-/// TLS near-link channel configuration meta-type.
+/// TCP socket near channel connector configuration, without a target
+/// endpoint.
+///
+/// This holds common configuration information for client-side
+/// near channels over TCP sockets.  It does not contain a target endpoint.
+///
+/// # YAML Format
+///
+/// The YAML format has four fields:
+///
+/// - `retry`: A [`Retry`] configuration, specifying the policy for retrying
+///   failed connections.
+///
+/// - `resolve`: As [`AddrsConfig`], specifying how to resolve names.
+///
+/// - `unsafe-opts`: Unsafe configuration options.
+///
+/// ## Examples
+///
+/// The following is an example of the YAML format with all fields
+/// represented:
+///
+/// ```yaml
+/// retry:
+///   factor: 100
+///   exp-base: 2.0
+///   exp-factor: 1.0
+///   exp-rounds-cap: 20
+///   linear-factor: 1.0
+///   linear-rounds-cap: 50
+///   max-random: 100
+///   addend: 50
+/// resolve:
+///   addr-policy:
+///     - ipv6
+///   renewal: 3600000
+///   retry:
+///     factor: 400
+///     exp-base: 2.0
+///     exp-factor: 2.0
+/// ```
+#[derive(
+    Clone, Debug, Default, Deserialize, PartialEq, PartialOrd, Serialize,
+)]
+#[serde(rename_all = "kebab-case")]
+#[serde(default)]
+pub struct TCPResolvingNearConnectorPartialConfig {
+    #[serde(rename = "unsafe")]
+    #[serde(default)]
+    unsafe_opts: TCPNearChannelConfigUnsafe,
+    /// Retry spec.
+    #[serde(default)]
+    retry: Retry,
+    /// DNS resolution configuration.
+    #[serde(default)]
+    resolve: AddrsConfig
+}
+
+/// TCP socket near channel connector configuration, without a target
+/// endpoint.
+///
+/// This holds common configuration information for client-side
+/// near channels over TCP sockets.  It does not contain a target endpoint.
+///
+/// # YAML Format
+///
+/// The YAML format has four fields:
+///
+/// - `unsafe-opts`: Unsafe configuration options.
+///
+/// ## Examples
+///
+/// The following is an example of the YAML format with all fields
+/// represented:
+///
+/// ```yaml
+/// unsafe-opts:
+///   - allow-ip-addr-creds: true
+/// ```
+#[derive(
+    Clone, Debug, Default, Deserialize, PartialEq, PartialOrd, Serialize,
+)]
+#[serde(rename_all = "kebab-case")]
+#[serde(default)]
+pub struct TCPNearConnectorPartialConfig {
+    #[serde(rename = "unsafe")]
+    #[serde(default)]
+    unsafe_opts: TCPNearChannelConfigUnsafe
+}
+
+/// TLS near channel configuration meta-type.
 ///
 /// This is largely a parameterized type.  See the two main
-/// instantiations, [TLSNearAcceptorConfig] and
-/// [TLSNearConnectorConfig].
+/// instantiations, [`TLSNearAcceptorConfig`] and
+/// [`TLSNearConnectorConfig`].
 #[derive(Clone, Debug, Deserialize, PartialEq, PartialOrd, Serialize)]
 #[serde(rename = "tls")]
 #[serde(rename_all = "kebab-case")]
@@ -1569,14 +2501,26 @@ pub struct TLSChannelConfig<TLS, Underlying> {
     tls: TLS,
     #[serde(flatten)]
     /// Configuration for the underlying channel.
-    underlying: Underlying
+    underlying: Underlying,
+    /// Retry configuration for shutdown negotiations.
+    #[serde(
+        default = "TLSChannelConfig::<TLS, Underlying>::default_shutdown_retry"
+    )]
+    shutdown_retry: Retry,
+    /// Maximum duration of shutdown negotiations.
+    #[serde(
+        default = "TLSChannelConfig::<TLS, Underlying>::default_shutdown_timeout"
+    )]
+    #[serde(deserialize_with = "Retry::deserialize_time")]
+    #[serde(serialize_with = "Retry::serialize_time")]
+    shutdown_timeout: Duration
 }
 
-/// TLS server-side near-link channel configuration.
+/// TLS server-side near channel configuration.
 ///
-/// This is a type alias for [TLSChannelConfig] with [TLSServerConfig]
+/// This is a type alias for [`TLSChannelConfig`] with [`TLSServerConfig`]
 /// as the TLS-specific portion.  This holds common configuration
-/// information for server-side near-link TLS channels.
+/// information for server-side near TLS channels.
 ///
 /// # YAML Format
 ///
@@ -1585,7 +2529,7 @@ pub struct TLSChannelConfig<TLS, Underlying> {
 /// - The underlying channel, which is flattened.  The fields that arise from
 ///   this will depend on the exact kind of channel.
 ///
-/// - A [TLSServerConfig] structure, which is also flattened.
+/// - A [`TLSServerConfig`] structure, which is also flattened.
 ///
 /// ## Examples
 ///
@@ -1594,7 +2538,7 @@ pub struct TLSChannelConfig<TLS, Underlying> {
 /// ### Full Specification
 ///
 /// The following is an example of the YAML format with a
-/// [TCPNearAcceptorConfig] as the underlying channel configuration
+/// [`TCPNearAcceptorConfig`] as the underlying channel configuration
 /// with all fields represented:
 ///
 /// ```yaml
@@ -1623,7 +2567,7 @@ pub struct TLSChannelConfig<TLS, Underlying> {
 /// ### Minimal Specification
 ///
 /// The following is a minimal configuration with a
-/// [TCPNearAcceptorConfig] as the underlying channel configuration:
+/// [`TCPNearAcceptorConfig`] as the underlying channel configuration:
 ///
 /// ```yaml
 /// cert: /etc/ssl/certs/server-cert.pem
@@ -1636,9 +2580,9 @@ pub type TLSNearAcceptorConfig<Endpoint> =
 
 /// TLS client-side configuration.
 ///
-/// This is a type alias for [TLSChannelConfig] with [TLSClientConfig]
+/// This is a type alias for [`TLSChannelConfig`] with [`TLSClientConfig`]
 /// as the TLS-specific portion.  This holds common configuration
-/// information for client-side near-link TLS channels.
+/// information for client-side near TLS channels.
 ///
 /// # YAML Format
 ///
@@ -1647,7 +2591,7 @@ pub type TLSNearAcceptorConfig<Endpoint> =
 /// - The underlying channel, which is flattened.  The fields that arise from
 ///   this will depend on the exact kind of channel.
 ///
-/// - A [TLSClientConfig] structure, which is also flattened.
+/// - A [`TLSClientConfig`] structure, which is also flattened.
 ///
 /// ## Examples
 ///
@@ -1656,7 +2600,7 @@ pub type TLSNearAcceptorConfig<Endpoint> =
 /// ### Full Specification
 ///
 /// The following is an example of the YAML format with a
-/// [TCPNearAcceptorConfig] as the underlying channel configuration
+/// [`TCPNearAcceptorConfig`] as the underlying channel configuration
 /// with all fields represented:
 ///
 /// ```yaml
@@ -1701,7 +2645,7 @@ pub type TLSNearAcceptorConfig<Endpoint> =
 /// ### Minimal Specification
 ///
 /// The following is a minimal configuration with a
-/// [TCPNearAcceptorConfig] as the underlying channel configuration:
+/// [`TCPNearAcceptorConfig`] as the underlying channel configuration:
 ///
 /// ```yaml
 /// cert: /etc/ssl/certs/server-cert.pem
@@ -1711,6 +2655,29 @@ pub type TLSNearAcceptorConfig<Endpoint> =
 /// ```
 pub type TLSNearConnectorConfig<Endpoint> =
     TLSChannelConfig<TLSClientConfig, Endpoint>;
+
+#[derive(
+    Clone,
+    Debug,
+    Default,
+    Deserialize,
+    Eq,
+    Hash,
+    PartialEq,
+    PartialOrd,
+    Serialize,
+)]
+
+/// Channel parameter for TLS channels.
+#[serde(rename_all = "kebab-case")]
+#[serde(default)]
+pub struct TLSParam<Inner> {
+    #[serde(default)]
+    verify_endpoint: Option<IPEndpointAddr>,
+    #[serde(default)]
+    #[serde(flatten)]
+    inner: Inner
+}
 
 /// Unsafe options for UDP far-link channels.
 ///
@@ -1725,6 +2692,7 @@ pub type TLSNearConnectorConfig<Endpoint> =
 #[serde(rename_all = "kebab-case")]
 pub struct UDPFarChannelConfigUnsafe {
     /// Allow IP addresses as credentials on this channel.
+    #[serde(rename = "allow-ip-addr-creds")]
     unsafe_allow_ip_addr_creds: bool
 }
 
@@ -1747,15 +2715,13 @@ pub struct UDPFarChannelConfigUnsafe {
 /// The following is an example of the YAML format:
 ///
 /// ```yaml
-/// addr: 0.0.0.0
-/// port: 5012
+/// addr: 0.0.0.0:5012
 /// ```
 ///
 /// The following is an IPv6-based configuration:
 ///
 /// ```yaml
-/// addr: ::0
-/// port: 5013
+/// addr: [::0]:5013
 /// ```
 #[derive(Clone, Debug, Deserialize, PartialEq, PartialOrd, Serialize)]
 #[serde(rename = "udp-channel")]
@@ -1764,8 +2730,7 @@ pub struct UDPFarChannelConfig {
     #[serde(rename = "unsafe")]
     #[serde(default)]
     unsafe_opts: UDPFarChannelConfigUnsafe,
-    addr: IpAddr,
-    port: u16
+    addr: SocketAddr
 }
 
 /// Unix socket far-link configuration.
@@ -1794,12 +2759,10 @@ pub struct UnixFarChannelConfig {
     path: PathBuf
 }
 
-/// Unix socket near-link configuration.
+/// Unix socket near channel configuration.
 ///
-/// This holds common configuration information for near-link channels
-/// over Unix domain sockets.  By itself, this serves as the
-/// configuration for an acceptor (server-side); the client side
-/// carries additional information (see [UnixNearConnectorConfig]).
+/// This holds common configuration information for near channels
+/// over Unix domain sockets
 ///
 /// # YAML Format
 ///
@@ -1822,63 +2785,489 @@ pub struct UnixNearChannelConfig {
     path: PathBuf
 }
 
-/// Unix socket near-link client-side configuration.
+/// Unix socket near channel partial configuration.
 ///
-/// This holds configuration information for near-link clients
-/// communicating over Unix domain sockets.
+/// This holds common configuration information for near channels
+/// over Unix domain sockets.
 ///
 /// # YAML Format
 ///
-/// The YAML format has two fields, one of which is mandatory:
+/// The YAML format is empty.
 ///
-/// - A [UnixNearChannelConfig] flattened, so its fields will be directly
-///   incorporated.  These are:
+/// ## Example
 ///
-///   - `path`: The path at which the Unix socket exists in the filesystem.
-///
-/// - `retry`: A [Retry] configuration, describing the retry delay policy when
-///   connection attempts fail.  The default values will be used if this field
-///   is not present.
-///
-/// ## Examples
-///
-/// The following are example YAML configurations.
-///
-/// ### Full Specification
-///
-/// The following is an example of the YAML format with all fields
-/// present:
+/// The following is an example of the YAML format:
 ///
 /// ```yaml
-/// path: /var/run/test/test.sock
-/// retry:
-///   factor: 100
-///   exp-base: 2.0
-///   exp-factor: 1.0
-///   exp-rounds-cap: 20
-///   linear-factor: 1.0
-///   linear-rounds-cap: 50
-///   max-random: 100
-///   addend: 50
 /// ```
-///
-/// ### Minimal Specification
-///
-/// The following is a minimal YAML format:
-///
-/// ```yaml
-/// path: /var/run/test/test.sock
-/// ```
-#[derive(Clone, Debug, Deserialize, PartialEq, PartialOrd, Serialize)]
-#[serde(rename = "unix-connector")]
+#[derive(
+    Clone, Debug, Default, Deserialize, PartialEq, PartialOrd, Serialize,
+)]
+#[serde(rename = "unix-connector-partial")]
 #[serde(rename_all = "kebab-case")]
-pub struct UnixNearConnectorConfig {
-    /// Channel configuration.
-    #[serde(flatten)]
-    channel: UnixNearChannelConfig,
-    /// Retry configuration.
-    #[serde(default)]
-    retry: Retry
+#[serde(default)]
+pub struct UnixNearConnectorPartialConfig {
+    #[serde(skip)]
+    placeholder: ()
+}
+
+/// Type alias for a [`DispatchThreadConfig`] that uses
+/// [`CompoundFarChannelsConfig`].
+pub type CompoundFarDispatchThreadConfig<AuthN, Unix, UDP, Enc, Dec, Mode> =
+    DispatchThreadConfig<
+        CompoundFarChannelsConfig<AuthN, Unix, UDP, Enc, Dec>,
+        Mode
+    >;
+
+/// Type alias for a [`DispatchThreadConfig`] that uses
+/// [`CompoundNearChannelsConfig`].
+pub type CompoundNearDispatchThreadConfig<InAuthN, OutAuthN, Enc, Dec, Mode> =
+    DispatchThreadConfig<
+        CompoundNearChannelsConfig<InAuthN, OutAuthN, Enc, Dec>,
+        Mode
+    >;
+
+/// Type alias for a [`PollThreadConfig`] that uses
+/// [`CompoundFarChannelsConfig`].
+pub type CompoundFarPollThreadConfig<
+    AuthN,
+    Unix,
+    UDP,
+    Enc,
+    Dec,
+    Mode,
+    Stream,
+    MsgAuthN
+> = PollThreadConfig<
+    CompoundFarChannelsConfig<AuthN, Unix, UDP, Enc, Dec>,
+    Mode,
+    Stream,
+    MsgAuthN
+>;
+
+/// Type alias for a [`CompoundFarPollThreadConfig`] that uses
+/// [`CompoundFarPartyConfig`].
+///
+/// This is suitable for a poll thread that uses
+/// [`StreamSelector`](constellation_streams::select::StreamSelector).
+pub type CompoundFarSelectorPollThreadConfig<
+    AuthN,
+    Unix,
+    UDP,
+    Enc,
+    Dec,
+    Mode,
+    Resolver,
+    Epochs,
+    ChanName,
+    MsgAuthN
+> = CompoundFarPollThreadConfig<
+    AuthN,
+    Unix,
+    UDP,
+    Enc,
+    Dec,
+    Mode,
+    CompoundFarPartyConfig<Resolver, Epochs, ChanName>,
+    MsgAuthN
+>;
+
+/// Type alias for a [`CompoundFarPollThreadConfig`] that uses
+/// [`CompoundFarMulticasterConfig`].
+///
+/// This is suitable for a poll thread that uses
+/// [`StreamMulticaster`](constellation_streams::multicast::StreamMulticaster).
+pub type CompoundFarMulticastPollThreadConfig<
+    AuthN,
+    Unix,
+    UDP,
+    Enc,
+    Dec,
+    Mode,
+    PartyName,
+    Resolver,
+    Epochs,
+    ChanName,
+    MsgAuthN
+> = CompoundFarPollThreadConfig<
+    AuthN,
+    Unix,
+    UDP,
+    Enc,
+    Dec,
+    Mode,
+    CompoundFarMulticasterConfig<PartyName, Resolver, Epochs, ChanName>,
+    MsgAuthN
+>;
+
+/// Type alias for a [`PollThreadConfig`] that uses
+/// [`CompoundNearChannelsConfig`].
+pub type CompoundNearPollThreadConfig<
+    InAuthN,
+    OutAuthN,
+    Enc,
+    Dec,
+    Mode,
+    Stream,
+    MsgAuthN
+> = PollThreadConfig<
+    CompoundNearChannelsConfig<InAuthN, OutAuthN, Enc, Dec>,
+    Mode,
+    Stream,
+    MsgAuthN
+>;
+
+/// Type alias for a [`CompoundNearPollThreadConfig`] that uses
+/// [`CompoundNearPartyConfig`].
+///
+/// This is suitable for a poll thread that uses
+/// [`StreamSelector`](constellation_streams::select::StreamSelector).
+pub type CompoundNearSelectorPollThreadConfig<
+    InAuthN,
+    OutAuthN,
+    Enc,
+    Dec,
+    Mode,
+    Resolver,
+    Epochs,
+    ChanName,
+    MsgAuthN
+> = CompoundNearPollThreadConfig<
+    InAuthN,
+    OutAuthN,
+    Enc,
+    Dec,
+    Mode,
+    CompoundNearPartyConfig<Resolver, Epochs, ChanName>,
+    MsgAuthN
+>;
+
+/// Type alias for a [`CompoundNearPollThreadConfig`] that uses
+/// [`CompoundNearMulticasterConfig`].
+///
+/// This is suitable for a poll thread that uses
+/// [`StreamMulticaster`](constellation_streams::multicast::StreamMulticaster).
+pub type CompoundNearMulticastPollThreadConfig<
+    InAuthN,
+    OutAuthN,
+    Enc,
+    Dec,
+    Mode,
+    PartyName,
+    Resolver,
+    Epochs,
+    ChanName,
+    MsgAuthN
+> = CompoundNearPollThreadConfig<
+    InAuthN,
+    OutAuthN,
+    Enc,
+    Dec,
+    Mode,
+    CompoundNearMulticasterConfig<PartyName, Resolver, Epochs, ChanName>,
+    MsgAuthN
+>;
+
+/// A type alias for [`FarChannelsConfig`] intended for the use of
+/// [`FarChannel`](crate::far::FarChannel)s.
+pub type CompoundFarChannelsConfig<AuthN, Unix, UDP, Enc, Dec> =
+    FarChannelsConfig<
+        CompoundFarChannelConfig,
+        AuthN,
+        CompoundXfrmCreateParam<Unix, UDP>,
+        Enc,
+        Dec
+    >;
+
+/// A type alias for [`NearChannelsConfig`] intended for the use of
+/// [`NearChannel`](crate::near::NearChannel)s.
+pub type CompoundNearChannelsConfig<InAuthN, OutAuthN, Enc, Dec> =
+    NearChannelsConfig<
+        CompoundNearAcceptorConfig<TLSServerConfig>,
+        CompoundNearConnectorPartialConfig<TLSClientConfig>,
+        InAuthN,
+        OutAuthN,
+        Enc,
+        Dec
+    >;
+
+/// A type alias for [`PartyConfig`] intended for use with
+/// [`FarChannel`](crate::far::FarChannel)s.
+pub type CompoundFarPartyConfig<Resolver, Epochs, ChanName> = PartyConfig<
+    Resolver,
+    Epochs,
+    ChanName,
+    CompoundOutboundNegotiatorParam,
+    CompoundFarEndpoint
+>;
+
+/// A type alias for [`PartyConfig`] intended for use with
+/// [`NearChannel`](crate::near::NearChannel)s.
+pub type CompoundNearPartyConfig<Resolver, Epochs, ChanName> = PartyConfig<
+    Resolver,
+    Epochs,
+    ChanName,
+    Option<CompoundNearConnectorParam>,
+    CompoundNearEndpoint
+>;
+
+/// A type alias for [`StreamMulticasterConfig`] intended for use with
+/// [`FarChannel`](crate::far::FarChannel)s.
+pub type CompoundNearMulticasterConfig<PartyName, Resolver, Epochs, ChanName> =
+    StreamMulticasterConfig<
+        PartyName,
+        CompoundNearPartyConfig<Resolver, Epochs, ChanName>
+    >;
+
+/// A type alias for [`StreamMulticasterConfig`] intended for use with
+/// [`NearChannel`](crate::near::NearChannel)s.
+pub type CompoundFarMulticasterConfig<PartyName, Resolver, Epochs, ChanName> =
+    StreamMulticasterConfig<
+        PartyName,
+        CompoundFarPartyConfig<Resolver, Epochs, ChanName>
+    >;
+
+/// Errors that can occur loading SOCKS5 authentication configuration.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum SOCKS5AuthNError {
+    /// Unknown authentication kind.
+    BadKind {
+        /// The name of the unknown kind.
+        name: String
+    }
+}
+
+#[derive(Clone)]
+struct CompoundNearConnectorPartialConfigVisitor<TLS>
+where
+    TLS: TLSLoadClient {
+    tls: PhantomData<TLS>
+}
+
+#[derive(Clone)]
+struct CompoundResolvingNearConnectorPartialConfigVisitor<TLS>
+where
+    TLS: TLSLoadClient {
+    tls: PhantomData<TLS>
+}
+
+#[derive(Clone, Default)]
+struct CompoundNearChannelVariantVisitor;
+
+enum CompoundNearChannelVariant {
+    Unix,
+    TCP,
+    TLS,
+    SOCKS5
+}
+
+const COMPOUND_NEAR_CHANNEL_TYPES: &[&str] =
+    &["unix-stream", "tcp", "tls", "socks5-tcp"];
+
+impl<TLS> Default for CompoundNearConnectorPartialConfigVisitor<TLS>
+where
+    TLS: TLSLoadClient
+{
+    #[inline]
+    fn default() -> Self {
+        CompoundNearConnectorPartialConfigVisitor { tls: PhantomData }
+    }
+}
+
+impl<TLS> Default for CompoundResolvingNearConnectorPartialConfigVisitor<TLS>
+where
+    TLS: TLSLoadClient
+{
+    #[inline]
+    fn default() -> Self {
+        CompoundResolvingNearConnectorPartialConfigVisitor { tls: PhantomData }
+    }
+}
+
+impl Default for CompoundOutboundNegotiatorParam {
+    #[inline]
+    fn default() -> Self {
+        CompoundOutboundNegotiatorParam::Basic
+    }
+}
+
+impl<'de> Visitor<'de> for CompoundNearChannelVariantVisitor {
+    type Value = CompoundNearChannelVariant;
+
+    fn expecting(
+        &self,
+        f: &mut Formatter<'_>
+    ) -> Result<(), Error> {
+        write!(f, "unix-stream, tcp, tls, or socks5-tcp")
+    }
+
+    fn visit_str<E>(
+        self,
+        s: &str
+    ) -> Result<Self::Value, E>
+    where
+        E: serde::de::Error {
+        match s {
+            "unix-stream" => Ok(CompoundNearChannelVariant::Unix),
+            "tcp" => Ok(CompoundNearChannelVariant::TCP),
+            "tls" => Ok(CompoundNearChannelVariant::TLS),
+            "socks5-tcp" => Ok(CompoundNearChannelVariant::SOCKS5),
+            _ => Err(serde::de::Error::unknown_variant(
+                s,
+                COMPOUND_NEAR_CHANNEL_TYPES
+            ))
+        }
+    }
+
+    #[inline]
+    fn visit_borrowed_str<E>(
+        self,
+        s: &'de str
+    ) -> Result<Self::Value, E>
+    where
+        E: serde::de::Error {
+        self.visit_str(s)
+    }
+
+    #[inline]
+    fn visit_string<E>(
+        self,
+        s: String
+    ) -> Result<Self::Value, E>
+    where
+        E: serde::de::Error {
+        self.visit_str(s.as_str())
+    }
+}
+
+impl<'de> Deserialize<'de> for CompoundNearChannelVariant {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de> {
+        deserializer.deserialize_identifier(CompoundNearChannelVariantVisitor)
+    }
+}
+
+impl<'de, TLS> Visitor<'de> for CompoundNearConnectorPartialConfigVisitor<TLS>
+where
+    TLS: TLSLoadClient + Deserialize<'de>
+{
+    type Value = CompoundNearConnectorPartialConfig<TLS>;
+
+    fn expecting(
+        &self,
+        f: &mut Formatter<'_>
+    ) -> Result<(), Error> {
+        write!(f, "unix-stream, tcp, tls, or socks5-tcp and configurations")
+    }
+
+    fn visit_map<V>(
+        self,
+        mut map: V
+    ) -> Result<Self::Value, V::Error>
+    where
+        V: MapAccess<'de> {
+        match map.next_key()? {
+            Some(CompoundNearChannelVariant::Unix) => {
+                Ok(CompoundNearConnectorPartialConfig::Unix {
+                    unix_stream: map.next_value()?
+                })
+            }
+            Some(CompoundNearChannelVariant::TCP) => {
+                Ok(CompoundNearConnectorPartialConfig::TCP {
+                    tcp: map.next_value()?
+                })
+            }
+            Some(CompoundNearChannelVariant::TLS) => {
+                Ok(CompoundNearConnectorPartialConfig::TLS {
+                    tls: map.next_value()?
+                })
+            }
+            Some(CompoundNearChannelVariant::SOCKS5) => {
+                Ok(CompoundNearConnectorPartialConfig::SOCKS5 {
+                    socks5_tcp: map.next_value()?
+                })
+            }
+            None => Err(serde::de::Error::invalid_length(0, &self))
+        }
+    }
+}
+
+impl<'de, TLS> Deserialize<'de> for CompoundNearConnectorPartialConfig<TLS>
+where
+    TLS: TLSLoadClient + Deserialize<'de>
+{
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de> {
+        deserializer.deserialize_struct(
+            "compound-near-connector-partial",
+            COMPOUND_NEAR_CHANNEL_TYPES,
+            CompoundNearConnectorPartialConfigVisitor::default()
+        )
+    }
+}
+
+impl<'de, TLS> Visitor<'de>
+    for CompoundResolvingNearConnectorPartialConfigVisitor<TLS>
+where
+    TLS: TLSLoadClient + Deserialize<'de>
+{
+    type Value = CompoundResolvingNearConnectorPartialConfig<TLS>;
+
+    fn expecting(
+        &self,
+        f: &mut Formatter<'_>
+    ) -> Result<(), Error> {
+        write!(f, "unix-stream, tcp, tls, or socks5-tcp and configurations")
+    }
+
+    fn visit_map<V>(
+        self,
+        mut map: V
+    ) -> Result<Self::Value, V::Error>
+    where
+        V: MapAccess<'de> {
+        match map.next_key()? {
+            Some(CompoundNearChannelVariant::Unix) => {
+                Ok(CompoundResolvingNearConnectorPartialConfig::Unix {
+                    unix_stream: map.next_value()?
+                })
+            }
+            Some(CompoundNearChannelVariant::TCP) => {
+                Ok(CompoundResolvingNearConnectorPartialConfig::TCP {
+                    tcp: map.next_value()?
+                })
+            }
+            Some(CompoundNearChannelVariant::TLS) => {
+                Ok(CompoundResolvingNearConnectorPartialConfig::TLS {
+                    tls: map.next_value()?
+                })
+            }
+            Some(CompoundNearChannelVariant::SOCKS5) => {
+                Ok(CompoundResolvingNearConnectorPartialConfig::SOCKS5 {
+                    socks5_tcp: map.next_value()?
+                })
+            }
+            None => Err(serde::de::Error::invalid_length(0, &self))
+        }
+    }
+}
+
+impl<'de, TLS> Deserialize<'de>
+    for CompoundResolvingNearConnectorPartialConfig<TLS>
+where
+    TLS: TLSLoadClient + Deserialize<'de>
+{
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de> {
+        deserializer.deserialize_struct(
+            "compound-near-resolving-connector-partial",
+            COMPOUND_NEAR_CHANNEL_TYPES,
+            CompoundResolvingNearConnectorPartialConfigVisitor::default()
+        )
+    }
 }
 
 impl AddrsConfig {
@@ -1886,6 +3275,12 @@ impl AddrsConfig {
     ///
     /// The arguments of this function correspond to similarly-named
     /// fields in the YAML format.  See documentation for details.
+    ///
+    /// # Parameters
+    ///
+    /// - `addr_policy`: The address selection policy.
+    ///
+    /// - `resolver`: The resolver configuration.
     ///
     /// # Examples
     ///
@@ -1905,7 +3300,7 @@ impl AddrsConfig {
     ///     AddrsConfig::new(vec![ AddrKind::IPv6 ],
     ///                      ResolverConfig::new(1000 * 60 * 60,
     ///                                          Retry::default())),
-    ///     serde_yaml::from_str(yaml).unwrap()
+    ///     yaml_serde::from_str(yaml).unwrap()
     /// );
     /// ```
     #[inline]
@@ -1932,34 +3327,92 @@ impl AddrsConfig {
     }
 
     /// Decompose an `AddrsConfig` into its components.
+    ///
+    /// Return Value
+    ///
+    /// Returns a tuple consisting of the following:
+    ///
+    /// 1. The address selection policy.
+    ///
+    /// 1. The resolver configuration.
     #[inline]
     pub(crate) fn take(self) -> (Vec<AddrKind>, ResolverConfig) {
         (self.addr_policy, self.resolver)
     }
 }
 
-impl<Channel> ChannelRegistryEntryConfig<Channel> {
+impl<Channel, AuthN, Xfrm, Enc, Dec>
+    FarChannelEntryConfig<Channel, AuthN, Xfrm, Enc, Dec>
+where
+    Xfrm: Default
+{
     /// Create a new `ChannelRegistryEntryConfig` from its components.
     ///
     /// The arguments of this function correspond to similarly-named
     /// fields in the YAML format.  See documentation for details.
+    ///
+    /// # Parameters
+    ///
+    /// - `id`: The ID tag for the channel.
+    ///
+    /// - `channel`: The channel configuration.
+    ///
+    /// - `resolve`: The channel-specific resolver configuration.
+    ///
+    /// - `session_authn`: The channel-specific session authenticator
+    ///   configuration.
+    ///
+    /// - `flows_params`: The channel-specific
+    ///   [`Flows`](crate::far::flows::Flows) creation parameters.
+    ///
+    /// - `xfrm_params`: The channel-specific
+    ///   [`DatagramXfrm`](constellation_common::net::DatagramXfrm) creation
+    ///   parameters.
+    ///
+    /// - `encoder`: The channel-specific encoder configuration.
+    ///
+    /// - `decoder`: The channel-specific decoder configuration.
+    ///
+    /// - `retry`: The channel-specific retry configuration.
+    ///
+    /// - `flows_size_hint`: Size hint for the expected total number of flows.
     #[inline]
     pub fn new(
         id: String,
         channel: Channel,
-        retry: Retry
+        resolve: Option<AddrsConfig>,
+        session_authn: Option<AuthN>,
+        flows_params: Option<FlowsConfig>,
+        xfrm_params: Option<Xfrm>,
+        encoder: Option<Enc>,
+        decoder: Option<Dec>,
+        retry: Option<Retry>,
+        flows_size_hint: Option<usize>
     ) -> Self {
-        ChannelRegistryEntryConfig {
+        FarChannelEntryConfig {
             id: id,
             channel: channel,
-            retry: retry
+            resolve: resolve,
+            session_authn: session_authn,
+            flows_params: flows_params,
+            xfrm_params: xfrm_params,
+            encoder: encoder,
+            decoder: decoder,
+            retry: retry,
+            flows_size_hint: flows_size_hint
         }
     }
 
     /// Get the name of the registry entry.
     #[inline]
-    pub fn id(&self) -> &str {
+    pub fn name(&self) -> &str {
         self.id.as_ref()
+    }
+
+    /// Get the session authenticator configuration.
+    #[inline]
+    pub fn session_authn(&self) -> Option<&AuthN> {
+        self.session_authn.as_ref()
     }
 
     /// Get the channel configuration.
@@ -1968,113 +3421,273 @@ impl<Channel> ChannelRegistryEntryConfig<Channel> {
         &self.channel
     }
 
+    /// Get the encoder configuration.
+    #[inline]
+    pub fn encoder(&self) -> Option<&Enc> {
+        self.encoder.as_ref()
+    }
+
+    /// Get the decoder configuration.
+    #[inline]
+    pub fn decoder(&self) -> Option<&Dec> {
+        self.decoder.as_ref()
+    }
+
     /// Get the retry configuration.
     #[inline]
-    pub fn retry(&self) -> &Retry {
-        &self.retry
+    pub fn retry(&self) -> Option<&Retry> {
+        self.retry.as_ref()
     }
 
-    /// Decompose a `ChannelRegistryEntryConfig` into its components.
+    /// Get the size hint for the total number of flows.
     #[inline]
-    pub fn take(self) -> (String, Channel, Retry) {
-        (self.id, self.channel, self.retry)
+    pub fn flows_size_hint(&self) -> Option<usize> {
+        self.flows_size_hint
+    }
+
+    /// Get the resolver configuration.
+    #[inline]
+    pub fn resolve(&self) -> Option<&AddrsConfig> {
+        self.resolve.as_ref()
+    }
+
+    /// Get the [`Flows`](crate::far::flows::Flows) creation parameters.
+    #[inline]
+    pub fn flows_params(&self) -> Option<&FlowsConfig> {
+        self.flows_params.as_ref()
+    }
+
+    /// Get the
+    /// [`DatagramXfrm`](constellation_common::net::DatagramXfrm)
+    /// creation parameters.
+    #[inline]
+    pub fn xfrm_params(&self) -> Option<&Xfrm> {
+        self.xfrm_params.as_ref()
+    }
+
+    /// Decompose a `FarChannelEntryConfig` into its components.
+    ///
+    /// # Return Value
+    ///
+    /// Returns a tuple consisting of the following components:
+    ///
+    /// 1. The ID tag for the channel.
+    ///
+    /// 1. The channel configuration.
+    ///
+    /// 1. The channel-specific resolver configuration.
+    ///
+    /// 1. The channel-specific session authenticator configuration.
+    ///
+    /// 1. The channel-specific [`Flows`](crate::far::flows::Flows) creation
+    ///    parameters.
+    ///
+    /// 1. The channel-specific
+    ///    [`DatagramXfrm`](constellation_common::net::DatagramXfrm) creation
+    ///    parameters.
+    ///
+    /// 1. The channel-specific encoder configuration.
+    ///
+    /// 1. The channel-specific decoder configuration.
+    ///
+    /// 1. The channel-specific retry configuration.
+    ///
+    /// 1. Size hint for the expected total number of flows.
+    #[inline]
+    pub fn take(
+        self
+    ) -> (
+        String,
+        Channel,
+        Option<AddrsConfig>,
+        Option<AuthN>,
+        Option<FlowsConfig>,
+        Option<Xfrm>,
+        Option<Enc>,
+        Option<Dec>,
+        Option<Retry>,
+        Option<usize>
+    ) {
+        (
+            self.id,
+            self.channel,
+            self.resolve,
+            self.session_authn,
+            self.flows_params,
+            self.xfrm_params,
+            self.encoder,
+            self.decoder,
+            self.retry,
+            self.flows_size_hint
+        )
+    }
+
+    fn default_authn() -> Option<AuthN> {
+        None
     }
 }
 
-impl<Codec> ChannelRegistryChannelsConfig<Codec>
+impl<Channel, AuthN, Xfrm, Enc, Dec>
+    FarChannelsConfig<Channel, AuthN, Xfrm, Enc, Dec>
 where
-    Codec: Default
+    Xfrm: Default
 {
-    /// Create a [ChannelRegistryChannelsConfig] from its components.
+    /// Create a new `FarChannelsConfig` from its components.
     ///
     /// The arguments of this function correspond to similarly-named
     /// fields in the YAML format.  See documentation for details.
-    #[inline]
-    pub fn new(codec: Codec) -> Self {
-        ChannelRegistryChannelsConfig { codec: codec }
-    }
-
-    /// Get the configuration parameters used to create
-    /// [DatagramCodec](constellation_common::codec::DatagramCodec)s.
-    #[inline]
-    pub fn codec(&self) -> &Codec {
-        &self.codec
-    }
-
-    /// Decompose this into its components.
     ///
-    /// This produces the codec parameters.
-    #[inline]
-    pub fn take(self) -> Codec {
-        self.codec
-    }
-}
-
-impl<Channel, FlowsParams, ContextParams>
-    ChannelRegistryConfig<Channel, FlowsParams, ContextParams>
-where
-    FlowsParams: Default,
-    ContextParams: Default
-{
-    /// Create a new `ChannelRegistryConfig` from its components.
+    /// # Parameters
     ///
-    /// The arguments of this function correspond to similarly-named
-    /// fields in the YAML format.  See documentation for details.
+    /// - `channels`: The channel configurations.
+    ///
+    /// - `resolve`: The default resolver configuration.
+    ///
+    /// - `session_authn`: The default session authenticator configuration.
+    ///
+    /// - `flows_params`: The default [`Flows`](crate::far::flows::Flows)
+    ///   creation parameters.
+    ///
+    /// - `xfrm_params`: The default
+    ///   [`DatagramXfrm`](constellation_common::net::DatagramXfrm) creation
+    ///   parameters.
+    ///
+    /// - `encoder`: The default encoder configuration.
+    ///
+    /// - `decoder`: The default decoder configuration.
+    ///
+    /// - `retry`: The default retry configuration.
+    ///
+    /// - `flows_size_hint`: The default size hint for the expected total number
+    ///   of flows.
     #[inline]
     pub fn new(
-        channels: Vec<ChannelRegistryEntryConfig<Channel>>,
+        channels: Vec<FarChannelEntryConfig<Channel, AuthN, Xfrm, Enc, Dec>>,
         resolve: AddrsConfig,
-        flows_params: FlowsParams,
-        ctx_params: ContextParams
+        authn_config: AuthN,
+        flows_params: FlowsConfig,
+        xfrm_params: Xfrm,
+        encoder: Enc,
+        decoder: Dec,
+        retry: Retry,
+        flows_size_hint: Option<usize>
     ) -> Self {
-        ChannelRegistryConfig {
+        FarChannelsConfig {
             channels: channels,
-            resolve: resolve,
-            flows_params: flows_params,
-            ctx_params: ctx_params
+            default_resolve: resolve,
+            default_session_authn: authn_config,
+            default_flows_params: flows_params,
+            default_xfrm_params: xfrm_params,
+            default_encoder: encoder,
+            default_decoder: decoder,
+            default_retry: retry,
+            default_flows_size_hint: flows_size_hint
         }
     }
 
     /// Get the channel configurations.
     #[inline]
-    pub fn channels(&self) -> &[ChannelRegistryEntryConfig<Channel>] {
+    pub fn channels(
+        &self
+    ) -> &[FarChannelEntryConfig<Channel, AuthN, Xfrm, Enc, Dec>] {
         &self.channels
     }
 
     /// Get the resolver configuration.
     #[inline]
     pub fn resolve(&self) -> &AddrsConfig {
-        &self.resolve
+        &self.default_resolve
     }
 
     /// Get the flows creation parameters.
     #[inline]
-    pub fn flows_params(&self) -> &FlowsParams {
-        &self.flows_params
+    pub fn flows_params(&self) -> &FlowsConfig {
+        &self.default_flows_params
     }
 
     /// Get the context creation parameters.
     #[inline]
-    pub fn ctx_params(&self) -> &ContextParams {
-        &self.ctx_params
+    pub fn xfrm_params(&self) -> &Xfrm {
+        &self.default_xfrm_params
     }
 
-    /// Decompose a `ChannelRegistryEntryConfig` into its components.
+    /// Get the default encoder configuration.
+    #[inline]
+    pub fn encoder(&self) -> &Enc {
+        &self.default_encoder
+    }
+
+    /// Get the default decoder configuration.
+    #[inline]
+    pub fn decoder(&self) -> &Dec {
+        &self.default_decoder
+    }
+
+    /// Get the retry configuration.
+    #[inline]
+    pub fn retry(&self) -> &Retry {
+        &self.default_retry
+    }
+
+    /// Get the default size hint for the total number of flows.
+    #[inline]
+    pub fn flows_size_hint(&self) -> Option<usize> {
+        self.default_flows_size_hint
+    }
+
+    /// Decompose a `FarChannelRegistryConfig` into its components.
+    ///
+    /// # Return Value
+    ///
+    /// Returns a tuple consisting of the following:
+    ///
+    /// 1. The channel configurations.
+    ///
+    /// 1. The default resolver configuration.
+    ///
+    /// 1. The default session authenticator configuration.
+    ///
+    /// 1. The default [`Flows`](crate::far::flows::Flows) creation parameters.
+    ///
+    /// 1. The default [`DatagramXfrm`](constellation_common::net::DatagramXfrm)
+    ///    creation parameters.
+    ///
+    /// 1. The default encoder configuration.
+    ///
+    /// 1. The default decoder configuration.
+    ///
+    /// 1. The default retry configuration.
+    ///
+    /// 1. The default size hint for the expected total number of flows.
     #[inline]
     pub fn take(
         self
     ) -> (
-        Vec<ChannelRegistryEntryConfig<Channel>>,
+        Vec<FarChannelEntryConfig<Channel, AuthN, Xfrm, Enc, Dec>>,
         AddrsConfig,
-        FlowsParams,
-        ContextParams
+        AuthN,
+        FlowsConfig,
+        Xfrm,
+        Enc,
+        Dec,
+        Retry,
+        Option<usize>
     ) {
         (
             self.channels,
-            self.resolve,
-            self.flows_params,
-            self.ctx_params
+            self.default_resolve,
+            self.default_session_authn,
+            self.default_flows_params,
+            self.default_xfrm_params,
+            self.default_encoder,
+            self.default_decoder,
+            self.default_retry,
+            self.default_flows_size_hint
         )
+    }
+
+    fn default_retry_value() -> Retry {
+        Retry::TERRESTRIAL_NETWORK_DEFAULT.clone()
     }
 }
 
@@ -2094,6 +3707,16 @@ impl<Unix, UDP> CompoundXfrmCreateParam<Unix, UDP> {
     ///
     /// The arguments of this function correspond to similarly-named
     /// fields in the YAML format.  See documentation for details.
+    ///
+    /// # Parameters
+    ///
+    /// - `unix`: The Unix socket
+    ///   [`DatagramXfrm`](constellation_common::net::DatagramXfrm)
+    ///   configuration.
+    ///
+    /// - `udp`: The UDP socket
+    ///   [`DatagramXfrm`](constellation_common::net::DatagramXfrm)
+    ///   configuration.
     #[inline]
     pub fn create(
         unix: Unix,
@@ -2106,7 +3729,7 @@ impl<Unix, UDP> CompoundXfrmCreateParam<Unix, UDP> {
     }
 
     /// Get the
-    /// [DatagramXfrm](constellation_common::net::DatagramXfrm)
+    /// [`DatagramXfrm`](constellation_common::net::DatagramXfrm)
     /// creation parameters for Unix socket channels.
     #[inline]
     pub fn unix(&self) -> &Unix {
@@ -2114,7 +3737,7 @@ impl<Unix, UDP> CompoundXfrmCreateParam<Unix, UDP> {
     }
 
     /// Get the
-    /// [DatagramXfrm](constellation_common::net::DatagramXfrm)
+    /// [`DatagramXfrm`](constellation_common::net::DatagramXfrm)
     /// creation parameters for UDP socket channels.
     #[inline]
     pub fn udp(&self) -> &UDP {
@@ -2123,10 +3746,15 @@ impl<Unix, UDP> CompoundXfrmCreateParam<Unix, UDP> {
 
     /// Decompose this into its components.
     ///
-    /// This produces the
-    /// [DatagramXfrm](constellation_common::net::DatagramXfrm)
-    /// creation parameters for Unix socket channels and UDP socket
-    /// channels respectively.
+    /// # Return Value
+    ///
+    /// 1. The Unix socket
+    ///    [`DatagramXfrm`](constellation_common::net::DatagramXfrm)
+    ///    configuration.
+    ///
+    /// 1. The UDP socket
+    ///    [`DatagramXfrm`](constellation_common::net::DatagramXfrm)
+    ///    configuration.
     pub fn take(self) -> (Unix, UDP) {
         (self.unix, self.udp)
     }
@@ -2136,6 +3764,749 @@ impl From<IPEndpoint> for CompoundFarEndpoint {
     #[inline]
     fn from(val: IPEndpoint) -> Self {
         CompoundFarEndpoint::UDP { udp: val }
+    }
+}
+
+impl From<IPEndpoint> for CompoundNearEndpoint {
+    #[inline]
+    fn from(val: IPEndpoint) -> Self {
+        CompoundNearEndpoint::TCP { tcp: val }
+    }
+}
+
+impl<Inner> DTLSOutboundParam<Inner> {
+    /// Create a `DTLSOutboundParam` from its components.
+    ///
+    /// # Parameters
+    ///
+    /// - `verify_endpoint`: The endpoint to use for DTLS verification.
+    ///
+    /// - `inner`: The inner channel's negotiator parameter.
+    #[inline]
+    pub fn new(
+        verify_endpoint: IPEndpointAddr,
+        inner: Inner
+    ) -> Self {
+        DTLSOutboundParam {
+            verify_endpoint: verify_endpoint,
+            inner: inner
+        }
+    }
+
+    /// Get the inner channel's outbuond negotiator parameter.
+    #[inline]
+    pub fn inner(&self) -> &Inner {
+        &self.inner
+    }
+
+    /// Get the endpoint to use for DTLS verification.
+    #[inline]
+    pub fn verify_endpoint(&self) -> &IPEndpointAddr {
+        &self.verify_endpoint
+    }
+
+    /// Decompose a `DTLSOutboundParam` into its components.
+    ///
+    /// # Return Value
+    ///
+    /// - `verify_endpoint`: The endpoint to use for DTLS verification.
+    ///
+    /// - `inner`: The inner channel's negotiator parameter.
+    #[inline]
+    pub fn take(self) -> (IPEndpointAddr, Inner) {
+        (self.verify_endpoint, self.inner)
+    }
+}
+
+impl Default for FlowsConfig {
+    #[inline]
+    fn default() -> Self {
+        FlowsConfig {
+            msg_size: 1500,
+            buf_size: None,
+            num_flows: None,
+            num_negotiations: None
+        }
+    }
+}
+
+impl FlowsConfig {
+    /// Create a `FlowsConfig` from its components.
+    ///
+    /// # Parameters
+    ///
+    /// - `msg_size`: The size of datagrams.
+    ///
+    /// - `buf_size`: Size hint for the total buffer size.
+    ///
+    /// - `num_flows`: Size hint for the total number of flows.
+    ///
+    /// - `num_negotiations`: Size hint for the total number of negotiations
+    ///   live at any point.
+    #[inline]
+    pub fn new(
+        msg_size: usize,
+        buf_size: Option<usize>,
+        num_flows: Option<usize>,
+        num_negotiations: Option<usize>
+    ) -> Self {
+        FlowsConfig {
+            num_negotiations: num_negotiations,
+            num_flows: num_flows,
+            msg_size: msg_size,
+            buf_size: buf_size
+        }
+    }
+
+    /// Get the message size.
+    #[inline]
+    pub fn msgsize(&self) -> usize {
+        self.msg_size
+    }
+
+    /// Get the size hint for the buffer size.
+    #[inline]
+    pub fn bufsize(&self) -> Option<usize> {
+        self.buf_size
+    }
+
+    /// Get the size hint for the number of flows.
+    #[inline]
+    pub fn nflows(&self) -> Option<usize> {
+        self.num_flows
+    }
+
+    /// Get the size hint for the number of negotiations.
+    #[inline]
+    pub fn nnegos(&self) -> Option<usize> {
+        self.num_negotiations
+    }
+
+    /// Decompose a `FlowsConfig` into its components.
+    ///
+    /// # Return Value
+    ///
+    /// Returns a tuple with the following components:
+    ///
+    /// 1. The size of datagrams.
+    ///
+    /// 1. Size hint for the total buffer size.
+    ///
+    /// 1. Size hint for the total number of flows.
+    ///
+    /// 1. Size hint for the total number of negotiations live at any point.
+    #[inline]
+    pub fn take(self) -> (usize, Option<usize>, Option<usize>, Option<usize>) {
+        (
+            self.msg_size,
+            self.buf_size,
+            self.num_flows,
+            self.num_negotiations
+        )
+    }
+}
+
+impl<In, Out, InAuthN, OutAuthN, Enc, Dec>
+    NearChannelEntryConfig<In, Out, InAuthN, OutAuthN, Enc, Dec>
+where
+    Enc: Default,
+    Dec: Default
+{
+    /// Get the ID tag for this `NearChannelEntryConfig`.
+    pub fn name(&self) -> &str {
+        match self {
+            NearChannelEntryConfig::Outbound { outbound } => outbound.id(),
+            NearChannelEntryConfig::Inbound { inbound } => inbound.id(),
+            NearChannelEntryConfig::Duplex { duplex } => duplex.id()
+        }
+    }
+}
+
+impl<In, Out, InAuthN, OutAuthN, Enc, Dec>
+    NearChannelsConfig<In, Out, InAuthN, OutAuthN, Enc, Dec>
+where
+    Enc: Default,
+    Dec: Default
+{
+    /// Create a new `NearChannelsConfig` from its components.
+    ///
+    /// The arguments of this function correspond to similarly-named
+    /// fields in the YAML format.  See documentation for details.
+    ///
+    /// # Parameters
+    ///
+    /// - `channels`: The channel configurations.
+    ///
+    /// - `default_inbound_authn`: The default inbound session authenticator
+    ///   configuration.
+    ///
+    /// - `default_outbound_authn`: The default outbound session authenticator
+    ///   configuration.
+    ///
+    /// - `default_encoder`: The default encoder configuration.
+    ///
+    /// - `default_decoder`: The default decoder configuration.
+    ///
+    /// - `default_retry`: The default retry configuration.
+    ///
+    /// - `default_num_sessions`: The default size hint for the expected total
+    ///   number of flows.
+    #[inline]
+    pub fn new(
+        channels: Vec<
+            NearChannelEntryConfig<In, Out, InAuthN, OutAuthN, Enc, Dec>
+        >,
+        default_inbound_authn: InAuthN,
+        default_outbound_authn: OutAuthN,
+        default_encoder: Enc,
+        default_decoder: Dec,
+        default_retry: Retry,
+        default_num_sessions: Option<usize>
+    ) -> Self {
+        NearChannelsConfig {
+            channels: channels,
+            default_inbound_authn: default_inbound_authn,
+            default_outbound_authn: default_outbound_authn,
+            default_encoder: default_encoder,
+            default_decoder: default_decoder,
+            default_retry: default_retry,
+            default_num_sessions: default_num_sessions
+        }
+    }
+
+    /// Get the channel configurations.
+    #[inline]
+    pub fn channels(
+        &self
+    ) -> &[NearChannelEntryConfig<In, Out, InAuthN, OutAuthN, Enc, Dec>] {
+        &self.channels
+    }
+
+    /// Get the default outbound session authenticator configuration.
+    #[inline]
+    pub fn default_outbound_authn(&self) -> &OutAuthN {
+        &self.default_outbound_authn
+    }
+
+    /// Get the default inbound session authenticator configuration.
+    #[inline]
+    pub fn default_inbound_authn(&self) -> &InAuthN {
+        &self.default_inbound_authn
+    }
+
+    /// Get the default encoder configuration.
+    #[inline]
+    pub fn default_encoder(&self) -> &Enc {
+        &self.default_encoder
+    }
+
+    /// Get the default decoder configuration.
+    #[inline]
+    pub fn default_decoder(&self) -> &Dec {
+        &self.default_decoder
+    }
+
+    /// Get the default retry configuration.
+    #[inline]
+    pub fn default_retry(&self) -> &Retry {
+        &self.default_retry
+    }
+
+    /// Get the default sessions size hint.
+    #[inline]
+    pub fn default_num_sessions(&self) -> Option<usize> {
+        self.default_num_sessions
+    }
+
+    /// Decompose a `NearChannelsConfig` into its components.
+    ///
+    /// # Return Value
+    ///
+    /// 1. The channel configurations.
+    ///
+    /// 1. The default inbound session authenticator configuration.
+    ///
+    /// 1. The default outbound session authenticator configuration.
+    ///
+    /// 1. The default encoder configuration.
+    ///
+    /// 1. The default decoder configuration.
+    ///
+    /// 1. The default retry configuration.
+    ///
+    /// 1. The default size hint for the expected total number of flows.
+    #[inline]
+    pub fn take(
+        self
+    ) -> (
+        Vec<NearChannelEntryConfig<In, Out, InAuthN, OutAuthN, Enc, Dec>>,
+        InAuthN,
+        OutAuthN,
+        Enc,
+        Dec,
+        Retry,
+        Option<usize>
+    ) {
+        (
+            self.channels,
+            self.default_inbound_authn,
+            self.default_outbound_authn,
+            self.default_encoder,
+            self.default_decoder,
+            self.default_retry,
+            self.default_num_sessions
+        )
+    }
+
+    fn default_retry_value() -> Retry {
+        Retry::TERRESTRIAL_NETWORK_DEFAULT.clone()
+    }
+}
+
+impl<In, Out, InAuthN, OutAuthN, Enc, Dec>
+    NearChannelDuplexEntryConfig<In, Out, InAuthN, OutAuthN, Enc, Dec>
+where
+    Enc: Default,
+    Dec: Default
+{
+    /// Create a new `NearChannelDuplexEntryConfig` from its components.
+    ///
+    /// The arguments of this function correspond to similarly-named
+    /// fields in the YAML format.  See documentation for details.
+    ///
+    /// # Parameters
+    ///
+    /// - `id`: The ID tag.
+    ///
+    /// - `listen`: The inbound channel configuration.
+    ///
+    /// - `connect`: The outbound channel configuration.
+    ///
+    /// - `inbound_authn`: The channel-specific inbound session authenticator
+    ///   configuration.
+    ///
+    /// - `outbound_authn`: The channel-specific outbound session authenticator
+    ///   configuration.
+    ///
+    /// - `encoder`: The channel-specific encoder configuration.
+    ///
+    /// - `decoder`: The channel-specific decoder configuration.
+    ///
+    /// - `retry`: The channel-specific retry configuration.
+    ///
+    /// - `num_sessions`: The channel-specific size hint for the expected total
+    ///   number of flows.
+    #[inline]
+    pub fn new(
+        id: String,
+        listen: In,
+        connect: Out,
+        inbound_authn: Option<InAuthN>,
+        outbound_authn: Option<OutAuthN>,
+        encoder: Option<Enc>,
+        decoder: Option<Dec>,
+        retry: Option<Retry>,
+        num_sessions: Option<usize>
+    ) -> Self {
+        NearChannelDuplexEntryConfig {
+            id: id,
+            listen: listen,
+            connect: connect,
+            inbound_authn: inbound_authn,
+            outbound_authn: outbound_authn,
+            num_sessions: num_sessions,
+            encoder: encoder,
+            decoder: decoder,
+            retry: retry
+        }
+    }
+
+    /// Get the ID tag.
+    #[inline]
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+
+    /// Get the inbound channel configuration.
+    #[inline]
+    pub fn listen(&self) -> &In {
+        &self.listen
+    }
+
+    #[inline]
+    pub fn connect(&self) -> &Out {
+        &self.connect
+    }
+
+    /// Get the channel-specific inbound session authenticator configuration.
+    #[inline]
+    pub fn inbound_authn(&self) -> Option<&InAuthN> {
+        self.inbound_authn.as_ref()
+    }
+
+    /// Get the channel-specific outbound session authenticator configuration.
+    #[inline]
+    pub fn outbound_authn(&self) -> Option<&OutAuthN> {
+        self.outbound_authn.as_ref()
+    }
+
+    /// Get the channel-specific encoder configuration.
+    #[inline]
+    pub fn encoder(&self) -> Option<&Enc> {
+        self.encoder.as_ref()
+    }
+
+    /// Get the channel-specific decoder configuration.
+    #[inline]
+    pub fn decoder(&self) -> Option<&Dec> {
+        self.decoder.as_ref()
+    }
+
+    /// Get the channel-specific retry configuration.
+    #[inline]
+    pub fn retry(&self) -> Option<&Retry> {
+        self.retry.as_ref()
+    }
+
+    /// Get the size hint for the number of concurrent sessions.
+    #[inline]
+    pub fn num_sessions(&self) -> Option<usize> {
+        self.num_sessions
+    }
+
+    /// Decompose a `NearChannelDuplexEntryConfig` into its components.
+    ///
+    /// # Return Value
+    ///
+    /// Returns a tuple consisting of the following:
+    ///
+    /// 1. The ID tag.
+    ///
+    /// 1. The inbound channel configuration.
+    ///
+    /// 1. The outbound channel configuration.
+    ///
+    /// 1. The channel-specific inbound session authenticator configuration.
+    ///
+    /// 1. The channel-specific outbound session authenticator configuration.
+    ///
+    /// 1. The channel-specific encoder configuration.
+    ///
+    /// 1. The channel-specific decoder configuration.
+    ///
+    /// 1. The channel-specific retry configuration.
+    ///
+    /// 1. The channel-specific size hint for the expected total number of
+    ///    flows.
+    #[inline]
+    pub fn take(
+        self
+    ) -> (
+        String,
+        In,
+        Out,
+        Option<InAuthN>,
+        Option<OutAuthN>,
+        Option<Enc>,
+        Option<Dec>,
+        Option<Retry>,
+        Option<usize>
+    ) {
+        (
+            self.id,
+            self.listen,
+            self.connect,
+            self.inbound_authn,
+            self.outbound_authn,
+            self.encoder,
+            self.decoder,
+            self.retry,
+            self.num_sessions
+        )
+    }
+
+    fn default_in_authn() -> Option<InAuthN> {
+        None
+    }
+
+    fn default_out_authn() -> Option<OutAuthN> {
+        None
+    }
+}
+
+impl<In, AuthN, Enc, Dec> NearChannelInboundEntryConfig<In, AuthN, Enc, Dec>
+where
+    Enc: Default,
+    Dec: Default
+{
+    /// Create a new `NearChannelInboundEntryConfig` from its components.
+    ///
+    /// The arguments of this function correspond to similarly-named
+    /// fields in the YAML format.  See documentation for details.
+    ///
+    /// # Parameters
+    ///
+    /// - `id`: The ID tag.
+    ///
+    /// - `listen`: The inbound channel configuration.
+    ///
+    /// - `authn`: The channel-specific session authenticator configuration.
+    ///
+    /// - `encoder`: The channel-specific encoder configuration.
+    ///
+    /// - `decoder`: The channel-specific decoder configuration.
+    ///
+    /// - `retry`: The channel-specific retry configuration.
+    ///
+    /// - `num_sessions`: The channel-specific size hint for the expected total
+    ///   number of flows.
+    #[inline]
+    pub fn new(
+        id: String,
+        listen: In,
+        authn: Option<AuthN>,
+        encoder: Option<Enc>,
+        decoder: Option<Dec>,
+        retry: Option<Retry>,
+        num_sessions: Option<usize>
+    ) -> Self {
+        NearChannelInboundEntryConfig {
+            id: id,
+            listen: listen,
+            authn: authn,
+            num_sessions: num_sessions,
+            encoder: encoder,
+            decoder: decoder,
+            retry: retry
+        }
+    }
+
+    /// Get the ID tag.
+    #[inline]
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+
+    /// Get the inbound channel configuration.
+    #[inline]
+    pub fn listen(&self) -> &In {
+        &self.listen
+    }
+
+    /// Get the channel-specific session authenticator configuration.
+    #[inline]
+    pub fn authn(&self) -> Option<&AuthN> {
+        self.authn.as_ref()
+    }
+
+    /// Get the channel-specific encoder configuration.
+    #[inline]
+    pub fn encoder(&self) -> Option<&Enc> {
+        self.encoder.as_ref()
+    }
+
+    /// Get the channel-specific decoder configuration.
+    #[inline]
+    pub fn decoder(&self) -> Option<&Dec> {
+        self.decoder.as_ref()
+    }
+
+    /// Get the channel-specific retry configuration.
+    #[inline]
+    pub fn retry(&self) -> Option<&Retry> {
+        self.retry.as_ref()
+    }
+
+    /// Get the size hint for the number of concurrent sessions.
+    #[inline]
+    pub fn num_sessions(&self) -> Option<usize> {
+        self.num_sessions
+    }
+
+    /// Decompose this `NearChannelInboundEntryConfig` into its
+    /// components.
+    ///
+    /// # Return Value
+    ///
+    /// Returns a tuple consisting of the following:
+    ///
+    /// 1. The ID tag.
+    ///
+    /// 1. The inbound channel configuration.
+    ///
+    /// 1. The channel-specific session authenticator configuration.
+    ///
+    /// 1. The channel-specific encoder configuration.
+    ///
+    /// 1. The channel-specific decoder configuration.
+    ///
+    /// 1. The channel-specific retry configuration.
+    ///
+    /// 1. The channel-specific size hint for the expected total number of
+    ///    flows.
+    #[inline]
+    pub fn take(
+        self
+    ) -> (
+        String,
+        In,
+        Option<AuthN>,
+        Option<Enc>,
+        Option<Dec>,
+        Option<Retry>,
+        Option<usize>
+    ) {
+        (
+            self.id,
+            self.listen,
+            self.authn,
+            self.encoder,
+            self.decoder,
+            self.retry,
+            self.num_sessions
+        )
+    }
+
+    fn default_authn() -> Option<AuthN> {
+        None
+    }
+}
+
+impl<Out, AuthN, Enc, Dec> NearChannelOutboundEntryConfig<Out, AuthN, Enc, Dec>
+where
+    Enc: Default,
+    Dec: Default
+{
+    /// Create a new `NearChannelOutboundEntryConfig` from its components.
+    ///
+    /// The arguments of this function correspond to similarly-named
+    /// fields in the YAML format.  See documentation for details.
+    ///
+    /// # Parameters
+    ///
+    /// - `id`: The ID tag.
+    ///
+    /// - `connect`: The outbound channel configuration.
+    ///
+    /// - `authn`: The channel-specific session authenticator configuration.
+    ///
+    /// - `encoder`: The channel-specific encoder configuration.
+    ///
+    /// - `decoder`: The channel-specific decoder configuration.
+    ///
+    /// - `retry`: The channel-specific retry configuration.
+    ///
+    /// - `num_sessions`: The channel-specific size hint for the expected total
+    ///   number of flows.
+    #[inline]
+    pub fn new(
+        id: String,
+        connect: Out,
+        authn: Option<AuthN>,
+        encoder: Option<Enc>,
+        decoder: Option<Dec>,
+        retry: Option<Retry>,
+        num_sessions: Option<usize>
+    ) -> Self {
+        NearChannelOutboundEntryConfig {
+            id: id,
+            connect: connect,
+            authn: authn,
+            num_sessions: num_sessions,
+            encoder: encoder,
+            decoder: decoder,
+            retry: retry
+        }
+    }
+
+    /// Get the ID tag.
+    #[inline]
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+
+    /// Get the outbound channel configuration.
+    #[inline]
+    pub fn connect(&self) -> &Out {
+        &self.connect
+    }
+
+    /// Get the channel-specific session authenticator configuration.
+    #[inline]
+    pub fn authn(&self) -> Option<&AuthN> {
+        self.authn.as_ref()
+    }
+
+    /// Get the channel-specific encoder configuration.
+    #[inline]
+    pub fn encoder(&self) -> Option<&Enc> {
+        self.encoder.as_ref()
+    }
+
+    /// Get the channel-specific decoder configuration.
+    #[inline]
+    pub fn decoder(&self) -> Option<&Dec> {
+        self.decoder.as_ref()
+    }
+
+    /// Get the channel-specific retry configuration.
+    #[inline]
+    pub fn retry(&self) -> Option<&Retry> {
+        self.retry.as_ref()
+    }
+
+    /// Get the size hint for the number of concurrent sessions.
+    #[inline]
+    pub fn num_sessions(&self) -> Option<usize> {
+        self.num_sessions
+    }
+
+    /// Decompose this `NearChannelOutboundEntryConfig` into its
+    /// components.
+    ///
+    /// # Return Value
+    ///
+    /// Returns a tuple consisting of the following:
+    ///
+    /// 1. The ID tag.
+    ///
+    /// 1. The outbound channel configuration.
+    ///
+    /// 1. The channel-specific session authenticator configuration.
+    ///
+    /// 1. The channel-specific encoder configuration.
+    ///
+    /// 1. The channel-specific decoder configuration.
+    ///
+    /// 1. The channel-specific retry configuration.
+    ///
+    /// 1. The channel-specific size hint for the expected total number of
+    ///    flows.
+    #[inline]
+    pub fn take(
+        self
+    ) -> (
+        String,
+        Out,
+        Option<AuthN>,
+        Option<Enc>,
+        Option<Dec>,
+        Option<Retry>,
+        Option<usize>
+    ) {
+        (
+            self.id,
+            self.connect,
+            self.authn,
+            self.encoder,
+            self.decoder,
+            self.retry,
+            self.num_sessions
+        )
+    }
+
+    fn default_authn() -> Option<AuthN> {
+        None
     }
 }
 
@@ -2159,7 +4530,7 @@ impl ResolverConfig {
     ///
     /// assert_eq!(
     ///     ResolverConfig::new(1000 * 60 * 60, Retry::default()),
-    ///     serde_yaml::from_str(yaml).unwrap()
+    ///     yaml_serde::from_str(yaml).unwrap()
     /// );
     /// ```
     #[inline]
@@ -2186,61 +4557,15 @@ impl ResolverConfig {
     }
 
     /// Decompose a `ResolverConfig` into its components.
+    ///
+    /// # Return Value
+    ///
+    /// 1. The renewal time in seconds.
+    ///
+    /// 1. The retry configuration.
     #[inline]
     pub(crate) fn take(self) -> (usize, Retry) {
         (self.renewal, self.retry)
-    }
-}
-
-impl ThreadedFlowsParams {
-    /// Create a [ThreadedFlowsParams] from its components.
-    ///
-    /// The arguments of this function correspond to similarly-named
-    /// fields in the YAML format.  See documentation for details.
-    ///
-    /// # Examples
-    ///
-    /// The following example shows the equivalence between this
-    /// function and parsing a YAML configuration:
-    ///
-    /// ```
-    /// # use constellation_channels::config::ThreadedFlowsParams;
-    /// #
-    /// let yaml = concat!("flows-size-hint: 36\n",
-    ///                    "packet-size: 1500\n");
-    ///
-    /// assert_eq!(
-    ///     ThreadedFlowsParams::new(Some(36), 1500),
-    ///     serde_yaml::from_str(yaml).unwrap()
-    /// );
-    /// ```
-    #[inline]
-    pub fn new(
-        flows_size_hint: Option<usize>,
-        packet_size: usize
-    ) -> ThreadedFlowsParams {
-        ThreadedFlowsParams {
-            flows_size_hint: flows_size_hint,
-            packet_size: packet_size
-        }
-    }
-
-    /// Get the size hint, which should roughly equal the number of
-    /// live flows.
-    #[inline]
-    pub fn flows_size_hint(&self) -> Option<usize> {
-        self.flows_size_hint
-    }
-
-    /// Get the maximum packet size.
-    #[inline]
-    pub fn packet_size(&self) -> usize {
-        self.packet_size
-    }
-
-    #[inline]
-    fn default_packet_size() -> usize {
-        1536
     }
 }
 
@@ -2249,6 +4574,15 @@ impl ThreadedNSNameCachesConfig {
     ///
     /// The arguments of this function correspond to similarly-named
     /// fields in the YAML format.  See documentation for details.
+    ///
+    /// # Parameters
+    ///
+    /// - `size_hint`: The size hint for the maximum number of names to be
+    ///   resolved.
+    ///
+    /// - `renewal`: The interval after which to refresh resolved names.
+    ///
+    /// - `retry`: The retry configuration for resolving names.
     ///
     /// # Examples
     ///
@@ -2266,7 +4600,7 @@ impl ThreadedNSNameCachesConfig {
     /// assert_eq!(
     ///     ThreadedNSNameCachesConfig::new(Some(36), refresh,
     ///                                     Retry::default()),
-    ///     serde_yaml::from_str(yaml).unwrap()
+    ///     yaml_serde::from_str(yaml).unwrap()
     /// );
     /// ```
     pub fn new(
@@ -2301,10 +4635,18 @@ impl ThreadedNSNameCachesConfig {
         &self.retry
     }
 
-    /// Decompose this into its components.
+    /// Decompose this `ThreadedNSNameCachesConfig` into its
+    /// components.
     ///
-    /// This produces the size hint, the refresh interval, and the
-    /// [Retry] configuration.
+    /// # Return Value
+    ///
+    /// Returns a tuple consisting of the following:
+    ///
+    /// 1. The size hint for the number of names to be resolved.
+    ///
+    /// 1. The interval at which to refresh resolved names.
+    ///
+    /// 1. The retry configuration for refreshing resolved names.
     #[inline]
     pub fn take(self) -> (Option<usize>, Duration, Retry) {
         (self.size_hint, self.renewal, self.retry)
@@ -2316,13 +4658,49 @@ impl ThreadedNSNameCachesConfig {
     }
 }
 
-/// Errors that can occur loading SOCKS5 authentication configuration.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub enum SOCKS5AuthNError {
-    /// Unknown authentication kind.
-    BadKind {
-        /// The name of the unknown kind.
-        name: String
+impl<Inner> TLSParam<Inner> {
+    /// Create a new `TLSParam` from its components.
+    ///
+    /// # Parameters
+    ///
+    /// - `verify_endpoint`: The endpoint address used to verify TLS sessions.
+    ///
+    /// - `inner`: The inner channel's parameter.
+    #[inline]
+    pub fn new(
+        verify_endpoint: Option<IPEndpointAddr>,
+        inner: Inner
+    ) -> Self {
+        TLSParam {
+            verify_endpoint: verify_endpoint,
+            inner: inner
+        }
+    }
+
+    /// Get the inner channel's parameter.
+    #[inline]
+    pub fn inner(&self) -> &Inner {
+        &self.inner
+    }
+
+    /// Get the endpoint address to verify TLS sessions.
+    #[inline]
+    pub fn verify_endpoint(&self) -> Option<&IPEndpointAddr> {
+        self.verify_endpoint.as_ref()
+    }
+
+    /// Decompose this `TLSParam` into its components.
+    ///
+    /// # Return Value
+    ///
+    /// Returns a tuple consisting of the following:
+    ///
+    /// 1. The endpoint address used to verify TLS sessions.
+    ///
+    /// 1. The inner channel's parameter.
+    #[inline]
+    pub fn take(self) -> (Option<IPEndpointAddr>, Inner) {
+        (self.verify_endpoint, self.inner)
     }
 }
 
@@ -2343,16 +4721,6 @@ impl Default for ThreadedNSNameCachesConfig {
             renewal: ThreadedNSNameCachesConfig::default_renewal(),
             size_hint: Option::default(),
             retry: Retry::default()
-        }
-    }
-}
-
-impl Default for ThreadedFlowsParams {
-    #[inline]
-    fn default() -> Self {
-        ThreadedFlowsParams {
-            packet_size: ThreadedFlowsParams::default_packet_size(),
-            flows_size_hint: None
         }
     }
 }
@@ -2494,15 +4862,14 @@ impl TryFrom<SOCKS5AuthNIntermediate> for SOCKS5AuthNConfig {
 }
 
 impl<Endpoint> DTLSFarChannelConfig<Endpoint> {
+    /// Create a new `DTLSFarChannelConfig` from its components.
+    ///
+    /// # Parameters
+    ///
+    /// - `tls`: The TLS configuration.
     #[inline]
-    pub fn new(
-        tls: TLSChannelConfig<TLSPeerConfig, Endpoint>,
-        retry: Retry
-    ) -> Self {
-        DTLSFarChannelConfig {
-            tls: tls,
-            retry: retry
-        }
+    pub fn new(tls: TLSChannelConfig<TLSPeerConfig, Endpoint>) -> Self {
+        DTLSFarChannelConfig { tls: tls }
     }
 
     /// Get the TLS channel configuration.
@@ -2511,15 +4878,14 @@ impl<Endpoint> DTLSFarChannelConfig<Endpoint> {
         &self.tls
     }
 
-    /// Get the retry configuration.
+    /// Decompose this `DTLSFarChannelConfig` into its components.
+    ///
+    /// # Return Value
+    ///
+    /// Returns the TLS channel configuration.
     #[inline]
-    pub fn retry(&self) -> &Retry {
-        &self.retry
-    }
-
-    #[inline]
-    pub fn take(self) -> (TLSChannelConfig<TLSPeerConfig, Endpoint>, Retry) {
-        (self.tls, self.retry)
+    pub fn take(self) -> TLSChannelConfig<TLSPeerConfig, Endpoint> {
+        self.tls
     }
 }
 
@@ -2528,6 +4894,14 @@ impl<Proxy> SOCKS5ConnectConfig<Proxy> {
     ///
     /// The arguments of this function correspond to similarly-named
     /// fields in the YAML format.  See documentation for details.
+    ///
+    /// # Parameters
+    ///
+    /// - `auth`: The SOCKS5 proxy authentication configuration.
+    ///
+    /// - `target`: The [`IPEndpoint`] to which the proxy will connect.
+    ///
+    /// - `proxy`: The configuration for the connection to the proxy.
     ///
     /// # Examples
     ///
@@ -2543,23 +4917,20 @@ impl<Proxy> SOCKS5ConnectConfig<Proxy> {
     /// # use constellation_channels::config::AddrsConfig;
     /// # use constellation_channels::config::SOCKS5AuthNConfig;
     /// # use constellation_channels::config::SOCKS5ConnectConfig;
-    /// # use constellation_channels::config::TCPNearConnectorConfig;
+    /// # use constellation_channels::config::TCPResolvingNearConnectorConfig;
     /// # use std::path::PathBuf;
     /// #
     /// let yaml = concat!("proxy:\n",
-    ///                    "  addr: test.example.com\n",
-    ///                    "  port: 9050\n",
-    ///                    "target:\n",
-    ///                    "  addr: en.wikipedia.org\n",
-    ///                    "  port: 443\n",
+    ///                    "  addr: test.example.com:9050\n",
+    ///                    "target: en.wikipedia.org:443\n",
     ///                    "auth:\n",
     ///                    "  username: user\n",
     ///                    "  password: pass\n");
     /// let proxy = IPEndpointAddr::name(String::from("test.example.com"));
     /// let proxy = IPEndpoint::new(proxy, 9050);
-    /// let proxy = TCPNearConnectorConfig::new(proxy,
-    ///                                         AddrsConfig::default(),
-    ///                                         Retry::default());
+    /// let proxy = TCPResolvingNearConnectorConfig::new(proxy,
+    ///                                                  AddrsConfig::default(),
+    ///                                                  Retry::default());
     /// let target = IPEndpointAddr::name(String::from("en.wikipedia.org"));
     /// let target = IPEndpoint::new(target, 443);
     /// let auth = SOCKS5AuthNConfig::Password {
@@ -2569,7 +4940,7 @@ impl<Proxy> SOCKS5ConnectConfig<Proxy> {
     ///
     /// assert_eq!(
     ///     SOCKS5ConnectConfig::new(auth, target, proxy),
-    ///     serde_yaml::from_str(yaml).unwrap()
+    ///     yaml_serde::from_str(yaml).unwrap()
     /// );
     /// ```
     #[inline]
@@ -2591,7 +4962,7 @@ impl<Proxy> SOCKS5ConnectConfig<Proxy> {
         &self.auth
     }
 
-    /// Get the [IPEndpoint] to which the proxy will connect.
+    /// Get the [`IPEndpoint`] to which the proxy will connect.
     #[inline]
     pub fn target(&self) -> &IPEndpoint {
         &self.target
@@ -2605,22 +4976,23 @@ impl<Proxy> SOCKS5ConnectConfig<Proxy> {
 
     /// Decompose this `SOCKS5ConnectConfig` into its components.
     ///
-    /// The components in order are:
+    /// # Return Value
     ///
-    /// - The authentication configuration for authenticating to the proxy
-    ///   ([retry](SOCKS5ConnectConfig::auth))
-    /// - The [IPEndpoint] to which the proxy will attempt to connect
-    ///   ([endpoint](SOCKS5ConnectConfig::endpoint))
-    /// - The configuration for the channel for connecting to the proxy
-    ///   ([resolve](SOCKS5ConnectConfig::proxy))
+    /// Returns a tuple consisting of the following:
+    ///
+    /// 1. The authentication configuration for authenticating to the proxy.
+    ///
+    /// 1. The [`IPEndpoint`] to which the proxy will attempt to connect
+    ///
+    /// 1. The configuration for the channel for connecting to the proxy
     #[inline]
     pub(crate) fn take(self) -> (SOCKS5AuthNConfig, IPEndpoint, Proxy) {
         (self.auth, self.target, self.proxy)
     }
 }
 
-impl<Proxy, Datagram> SOCKS5AssocConfig<Proxy, Datagram> {
-    /// Create a `SOCKS5AssocConfig` from its components.
+impl<Proxy> SOCKS5ConnectPartialConfig<Proxy> {
+    /// Create a `SOCKS5ConnectPartialConfig` from its components.
     ///
     /// The arguments of this function correspond to similarly-named
     /// fields in the YAML format.  See documentation for details.
@@ -2638,27 +5010,116 @@ impl<Proxy, Datagram> SOCKS5AssocConfig<Proxy, Datagram> {
     /// # use constellation_channels::config::AddrKind;
     /// # use constellation_channels::config::AddrsConfig;
     /// # use constellation_channels::config::SOCKS5AuthNConfig;
-    /// # use constellation_channels::config::SOCKS5AssocConfig;
-    /// # use constellation_channels::config::TCPNearConnectorConfig;
-    /// # use constellation_channels::config::UDPFarChannelConfig;
+    /// # use constellation_channels::config::SOCKS5ConnectPartialConfig;
+    /// # use constellation_channels::config::TCPResolvingNearConnectorConfig;
     /// # use std::path::PathBuf;
-    /// # use std::net::SocketAddr;
     /// #
-    /// let yaml = concat!("addr: 0.0.0.0\n",
-    ///                    "port: 0\n",
-    ///                    "proxy:\n",
-    ///                    "  addr: test.example.com\n",
-    ///                    "  port: 9050\n",
+    /// let yaml = concat!("proxy:\n",
+    ///                    "  addr: test.example.com:9050\n",
     ///                    "auth:\n",
     ///                    "  username: user\n",
     ///                    "  password: pass\n");
     /// let proxy = IPEndpointAddr::name(String::from("test.example.com"));
     /// let proxy = IPEndpoint::new(proxy, 9050);
-    /// let proxy = TCPNearConnectorConfig::new(proxy,
-    ///                                         AddrsConfig::default(),
-    ///                                         Retry::default());
+    /// let proxy = TCPResolvingNearConnectorConfig::new(proxy,
+    ///                                                  AddrsConfig::default(),
+    ///                                                  Retry::default());
+    /// let auth = SOCKS5AuthNConfig::Password {
+    ///     username: String::from("user"),
+    ///     password: String::from("pass")
+    /// };
+    ///
+    /// assert_eq!(
+    ///     SOCKS5ConnectPartialConfig::new(auth, proxy),
+    ///     yaml_serde::from_str(yaml).unwrap()
+    /// );
+    /// ```
+    #[inline]
+    pub fn new(
+        auth: SOCKS5AuthNConfig,
+        proxy: Proxy
+    ) -> Self {
+        SOCKS5ConnectPartialConfig {
+            auth: auth,
+            proxy: proxy
+        }
+    }
+
+    /// Get the proxy authentication configuration.
+    #[inline]
+    pub fn auth(&self) -> &SOCKS5AuthNConfig {
+        &self.auth
+    }
+
+    /// Get the channel configuration for the connection with the proxy.
+    #[inline]
+    pub fn proxy(&self) -> &Proxy {
+        &self.proxy
+    }
+
+    /// Decompose this `SOCKS5ConnectConfig` into its components.
+    ///
+    /// # Return Value
+    ///
+    /// Returns a tuple consisting of the following:
+    ///
+    /// 1. The authentication configuration for authenticating to the proxy.
+    ///
+    /// 1. The [`IPEndpoint`] to which the proxy will attempt to connect.
+    ///
+    /// 1. The configuration for the channel for connecting to the proxy.
+    #[inline]
+    pub(crate) fn take(self) -> (SOCKS5AuthNConfig, Proxy) {
+        (self.auth, self.proxy)
+    }
+}
+
+impl<Proxy, Datagram> SOCKS5AssocConfig<Proxy, Datagram> {
+    /// Create a `SOCKS5AssocConfig` from its components.
+    ///
+    /// The arguments of this function correspond to similarly-named
+    /// fields in the YAML format.  See documentation for details.
+    ///
+    /// # Parameters
+    ///
+    /// - `forward`: The datagram channel configuration.
+    ///
+    /// - `auth`: The SOCKS5 proxy authentication configuration.
+    ///
+    /// - `proxy`: The proxy connection channel configuration.
+    ///
+    /// # Examples
+    ///
+    /// The following example shows the equivalence between this
+    /// function and parsing a YAML configuration:
+    ///
+    /// ```
+    /// # use constellation_common::retry::Retry;
+    /// # use constellation_common::config::authn::ClientGSSAPIConfig;
+    /// # use constellation_common::net::IPEndpointAddr;
+    /// # use constellation_common::net::IPEndpoint;
+    /// # use constellation_channels::config::AddrKind;
+    /// # use constellation_channels::config::AddrsConfig;
+    /// # use constellation_channels::config::SOCKS5AuthNConfig;
+    /// # use constellation_channels::config::SOCKS5AssocConfig;
+    /// # use constellation_channels::config::TCPResolvingNearConnectorConfig;
+    /// # use constellation_channels::config::UDPFarChannelConfig;
+    /// # use std::path::PathBuf;
+    /// # use std::net::SocketAddr;
+    /// #
+    /// let yaml = concat!("addr: 0.0.0.0:0\n",
+    ///                    "proxy:\n",
+    ///                    "  addr: test.example.com:9050\n",
+    ///                    "auth:\n",
+    ///                    "  username: user\n",
+    ///                    "  password: pass\n");
+    /// let proxy = IPEndpointAddr::name(String::from("test.example.com"));
+    /// let proxy = IPEndpoint::new(proxy, 9050);
+    /// let proxy = TCPResolvingNearConnectorConfig::new(proxy,
+    ///                                                  AddrsConfig::default(),
+    ///                                                  Retry::default());
     /// let addr: SocketAddr = "0.0.0.0:0".parse().unwrap();
-    /// let bind = UDPFarChannelConfig::new(addr.ip(), addr.port());
+    /// let bind = UDPFarChannelConfig::new(addr);
     /// let auth = SOCKS5AuthNConfig::Password {
     ///     username: String::from("user"),
     ///     password: String::from("pass")
@@ -2666,7 +5127,7 @@ impl<Proxy, Datagram> SOCKS5AssocConfig<Proxy, Datagram> {
     ///
     /// assert_eq!(
     ///     SOCKS5AssocConfig::new(bind, auth, proxy),
-    ///     serde_yaml::from_str(yaml).unwrap()
+    ///     yaml_serde::from_str(yaml).unwrap()
     /// );
     /// ```
     #[inline]
@@ -2696,13 +5157,15 @@ impl<Proxy, Datagram> SOCKS5AssocConfig<Proxy, Datagram> {
 
     /// Decompose this `SOCKS5AssocConfig` into its components.
     ///
-    /// The components in order are:
+    /// # Return Value
     ///
-    /// - The channel through which UDP traffic will be forwarded to the proxy.
-    /// - The authentication configuration for authenticating to the proxy
-    ///   ([retry](SOCKS5AssocConfig::auth))
-    /// - The configuration for the channel for connecting to the proxy
-    ///   ([resolve](SOCKS5ConnectConfig::proxy))
+    /// Returns a tuple consisting of the following:
+    ///
+    /// 1. The channel through which UDP traffic will be forwarded to the proxy.
+    ///
+    /// 1. The authentication configuration for authenticating to the proxy.
+    ///
+    /// 1. The configuration for the channel for connecting to the proxy.
     #[inline]
     pub(crate) fn take(self) -> (Datagram, SOCKS5AuthNConfig, Proxy) {
         (self.forward, self.auth, self.proxy)
@@ -2710,6 +5173,11 @@ impl<Proxy, Datagram> SOCKS5AssocConfig<Proxy, Datagram> {
 }
 
 impl TCPNearChannelConfigUnsafe {
+    /// Create a `TCPNearChannelConfigUnsafe` from its components.
+    ///
+    /// # Parameters
+    ///
+    /// - `unsafe_allow_ip_addr_creds`: Whether to allow IP address credentials.
     #[inline]
     pub fn create(unsafe_allow_ip_addr_creds: bool) -> Self {
         TCPNearChannelConfigUnsafe {
@@ -2739,6 +5207,10 @@ impl TCPNearAcceptorConfig {
     /// The arguments of this function correspond to similarly-named
     /// fields in the YAML format.  See documentation for details.
     ///
+    /// # Parameters
+    ///
+    /// - `addr`: The [`SocketAddr`] to which to bind.
+    ///
     /// # Examples
     ///
     /// The following example shows the equivalence between this
@@ -2748,52 +5220,46 @@ impl TCPNearAcceptorConfig {
     /// # use constellation_channels::config::TCPNearAcceptorConfig;
     /// # use std::net::IpAddr;
     /// # use std::net::Ipv6Addr;
+    /// # use std::net::SocketAddr;
     /// #
-    /// let yaml = concat!("addr: ::0\n",
-    ///                    "port: 5014\n");
+    /// let yaml = concat!("addr: '[::0]:5014'\n");
+    /// let expected = SocketAddr::new(IpAddr::V6(Ipv6Addr::UNSPECIFIED), 5014);
     ///
     /// assert_eq!(
-    ///     TCPNearAcceptorConfig::new(IpAddr::V6(Ipv6Addr::UNSPECIFIED), 5014),
-    ///     serde_yaml::from_str(yaml).unwrap()
+    ///     TCPNearAcceptorConfig::new(expected),
+    ///     yaml_serde::from_str(yaml).unwrap()
     /// );
     /// ```
     #[inline]
-    pub fn new(
-        addr: IpAddr,
-        port: u16
-    ) -> Self {
-        Self::new_with_unsafe(addr, port, TCPNearChannelConfigUnsafe::default())
+    pub fn new(addr: SocketAddr) -> Self {
+        Self::new_with_unsafe(addr, TCPNearChannelConfigUnsafe::default())
     }
 
+    /// Create a new `TCPNearAcceptorConfig` from its components.
+    ///
+    /// The arguments of this function correspond to similarly-named
+    /// fields in the YAML format.  See documentation for details.
+    ///
+    /// # Parameters
+    ///
+    /// - `addr`: The [`SocketAddr`] to which to bind.
+    ///
+    /// - `unsafe_opts`: The unsafe configuration options.
     #[inline]
     pub fn new_with_unsafe(
-        addr: IpAddr,
-        port: u16,
+        addr: SocketAddr,
         unsafe_opts: TCPNearChannelConfigUnsafe
     ) -> Self {
         TCPNearAcceptorConfig {
             unsafe_opts: unsafe_opts,
-            addr: addr,
-            port: port
+            addr: addr
         }
     }
 
-    /// Get the listen address as a [SocketAddr].
+    /// Get the listen address as a [`SocketAddr`].
     #[inline]
     pub fn socket_addr(&self) -> SocketAddr {
-        SocketAddr::new(self.addr, self.port)
-    }
-
-    /// Get the IP address at which this acceptor listens.
-    #[inline]
-    pub fn ip_addr(&self) -> IpAddr {
         self.addr
-    }
-
-    /// Get the port on which this acceptor listens.
-    #[inline]
-    pub fn port(&self) -> u16 {
-        self.port
     }
 
     /// Get the unsafe options.
@@ -2803,11 +5269,19 @@ impl TCPNearAcceptorConfig {
     }
 }
 
-impl TCPNearConnectorConfig {
+impl TCPResolvingNearConnectorConfig {
     /// Create a new `TCPNearConnectorConfig` from its components.
     ///
     /// The arguments of this function correspond to similarly-named
     /// fields in the YAML format.  See documentation for details.
+    ///
+    /// # Parameters
+    ///
+    /// - `endpoint`: The [`IPEndpoint`] to which to connect.
+    ///
+    /// - `resolve`: The resolver configuration.
+    ///
+    /// - `retry`: The retry configuration for resolution.
     ///
     /// # Examples
     ///
@@ -2821,42 +5295,46 @@ impl TCPNearConnectorConfig {
     /// # use constellation_channels::config::AddrKind;
     /// # use constellation_channels::config::AddrsConfig;
     /// # use constellation_channels::config::ResolverConfig;
-    /// # use constellation_channels::config::TCPNearConnectorConfig;
+    /// # use constellation_channels::config::TCPResolvingNearConnectorConfig;
     /// # use std::path::PathBuf;
+    /// # use std::time::Duration;
     /// #
-    /// let yaml = concat!("addr: test.example.com\n",
-    ///                    "port: 5015\n",
+    /// let yaml = concat!("addr: test.example.com:5015\n",
     ///                    "resolve:\n",
     ///                    "  addr-policy:\n",
     ///                    "    - ipv6\n",
     ///                    "  renewal: 10800\n",
     ///                    "  retry:\n",
-    ///                    "    factor: 400\n",
+    ///                    "    factor: 400ms\n",
     ///                    "    exp-base: 2.0\n",
     ///                    "    exp-factor: 2.0\n",
     ///                    "    exp-rounds-cap: 40\n",
     ///                    "    linear-factor: 2.0\n",
-    ///                    "    max-random: 500\n",
-    ///                    "    addend: 25\n",
+    ///                    "    max-random: 500ms\n",
+    ///                    "    addend: 25ms\n",
     ///                    "retry:\n",
-    ///                    "  factor: 100\n",
+    ///                    "  factor: 100ms\n",
     ///                    "  exp-base: 2.0\n",
     ///                    "  exp-factor: 1.0\n",
     ///                    "  exp-rounds-cap: 20\n",
     ///                    "  linear-factor: 1.0\n",
     ///                    "  linear-rounds-cap: 50\n",
-    ///                    "  max-random: 100\n",
-    ///                    "  addend: 50\n");
+    ///                    "  max-random: 100ms\n",
+    ///                    "  addend: 50ms\n");
     /// let endpoint = IPEndpointAddr::name(String::from("test.example.com"));
     /// let endpoint = IPEndpoint::new(endpoint, 5015);
-    /// let retry = Retry::new(400, 2.0, 2.0, 40, 2.0, None, 500, 25);
+    /// let retry = Retry::new(Duration::from_millis(400), 2.0, 2.0,
+    ///                        40, 2.0, None, Duration::from_millis(500),
+    ///                        Duration::from_millis(25));
     /// let resolve = AddrsConfig::new(vec![ AddrKind::IPv6 ],
     ///                                ResolverConfig::new(10800, retry));
-    /// let retry = Retry::new(100, 2.0, 1.0, 20, 1.0, Some(50), 100, 50);
+    /// let retry = Retry::new(Duration::from_millis(100), 2.0, 1.0,
+    ///                        20, 1.0, Some(50), Duration::from_millis(100),
+    ///                        Duration::from_millis(50));
     ///
     /// assert_eq!(
-    ///     TCPNearConnectorConfig::new(endpoint, resolve, retry),
-    ///     serde_yaml::from_str(yaml).unwrap()
+    ///     TCPResolvingNearConnectorConfig::new(endpoint, resolve, retry),
+    ///     yaml_serde::from_str(yaml).unwrap()
     /// );
     /// ```
     #[inline]
@@ -2873,35 +5351,49 @@ impl TCPNearConnectorConfig {
         )
     }
 
+    /// Create a new `TCPNearConnectorConfig` from its components.
+    ///
+    /// The arguments of this function correspond to similarly-named
+    /// fields in the YAML format.  See documentation for details.
+    ///
+    /// # Parameters
+    ///
+    /// - `endpoint`: The [`IPEndpoint`] to which to connect.
+    ///
+    /// - `resolve`: The resolver configuration.
+    ///
+    /// - `retry`: The retry configuration for resolution.
+    ///
+    /// - `unsafe_opts`: The unsafe configuration options.
     #[inline]
     pub fn new_with_unsafe(
-        endpoint: IPEndpoint,
+        addr: IPEndpoint,
         resolve: AddrsConfig,
         retry: Retry,
         unsafe_opts: TCPNearChannelConfigUnsafe
     ) -> Self {
-        TCPNearConnectorConfig {
+        TCPResolvingNearConnectorConfig {
             unsafe_opts: unsafe_opts,
-            endpoint: endpoint,
+            addr: addr,
             resolve: resolve,
             retry: retry
         }
     }
 
-    /// Get the [IPEndpoint] to which this `TCPConnectorConfig`
+    /// Get the [`IPEndpoint`] to which this `TCPConnectorConfig`
     /// attempts to connect.
     #[inline]
     pub fn endpoint(&self) -> &IPEndpoint {
-        &self.endpoint
+        &self.addr
     }
 
-    /// Get the [AddrsConfig] for resolving names into IP addresses.
+    /// Get the [`AddrsConfig`] for resolving names into IP addresses.
     #[inline]
     pub fn resolve(&self) -> &AddrsConfig {
         &self.resolve
     }
 
-    /// Get the [Retry] configuration for backoff delays for failed
+    /// Get the [`Retry`] configuration for backoff delays for failed
     /// connection attempt.
     #[inline]
     pub fn retry(&self) -> &Retry {
@@ -2916,37 +5408,226 @@ impl TCPNearConnectorConfig {
 
     /// Decompose this `TCPNearConnectorConfig` into its components.
     ///
-    /// The components in order are:
+    /// # Return Value
     ///
-    /// - The [IPEndpoint] to which this attempts to connect
-    ///   ([endpoint](TCPNearConnectorConfig::endpoint))
-    /// - The name resolution configuration
-    ///   ([resolve](TCPNearConnectorConfig::resolve))
-    /// - The retry configuration for failed connection attempts
-    ///   ([retry](TCPNearConnectorConfig::retry))
+    /// Returns a tuple consisting of the following:
+    ///
+    /// 1. The [`IPEndpoint`] to which this attempts to connect
+    ///
+    /// 1. The name resolution configuration.
+    ///
+    /// 1. The retry configuration for failed connection attempts.
+    ///
+    /// 1. The unsafe configuration options.
     #[inline]
     pub(crate) fn take(
         self
     ) -> (IPEndpoint, AddrsConfig, Retry, TCPNearChannelConfigUnsafe) {
-        (self.endpoint, self.resolve, self.retry, self.unsafe_opts)
+        (self.addr, self.resolve, self.retry, self.unsafe_opts)
+    }
+}
+
+impl TCPResolvingNearConnectorPartialConfig {
+    /// Create a new `TCPNearConnectorPartialConfig` from its components.
+    ///
+    /// The arguments of this function correspond to similarly-named
+    /// fields in the YAML format.  See documentation for details.
+    ///
+    /// # Parameters
+    ///
+    /// - `resolve`: The resolver configuration.
+    ///
+    /// - `retry`: Retry configuration for resolution.
+    ///
+    /// # Examples
+    ///
+    /// The following example shows the equivalence between this
+    /// function and parsing a YAML configuration:
+    ///
+    /// ```
+    /// # use constellation_common::retry::Retry;
+    /// # use constellation_channels::config::AddrKind;
+    /// # use constellation_channels::config::AddrsConfig;
+    /// # use constellation_channels::config::ResolverConfig;
+    /// # use constellation_channels::config::TCPResolvingNearConnectorPartialConfig;
+    /// # use std::path::PathBuf;
+    /// # use std::time::Duration;
+    /// #
+    /// let yaml = concat!("resolve:\n",
+    ///                    "  addr-policy:\n",
+    ///                    "    - ipv6\n",
+    ///                    "  renewal: 10800\n",
+    ///                    "  retry:\n",
+    ///                    "    factor: 400ms\n",
+    ///                    "    exp-base: 2.0\n",
+    ///                    "    exp-factor: 2.0\n",
+    ///                    "    exp-rounds-cap: 40\n",
+    ///                    "    linear-factor: 2.0\n",
+    ///                    "    max-random: 500ms\n",
+    ///                    "    addend: 25ms\n",
+    ///                    "retry:\n",
+    ///                    "  factor: 100ms\n",
+    ///                    "  exp-base: 2.0\n",
+    ///                    "  exp-factor: 1.0\n",
+    ///                    "  exp-rounds-cap: 20\n",
+    ///                    "  linear-factor: 1.0\n",
+    ///                    "  linear-rounds-cap: 50\n",
+    ///                    "  max-random: 100ms\n",
+    ///                    "  addend: 50ms\n");
+    /// let retry = Retry::new(Duration::from_millis(400), 2.0, 2.0,
+    ///                        40, 2.0, None, Duration::from_millis(500),
+    ///                        Duration::from_millis(25));
+    /// let resolve = AddrsConfig::new(vec![ AddrKind::IPv6 ],
+    ///                                ResolverConfig::new(10800, retry));
+    /// let retry = Retry::new(Duration::from_millis(100), 2.0, 1.0,
+    ///                        20, 1.0, Some(50), Duration::from_millis(100),
+    ///                        Duration::from_millis(50));
+    ///
+    /// assert_eq!(
+    ///     TCPResolvingNearConnectorPartialConfig::new(resolve, retry),
+    ///     yaml_serde::from_str(yaml).unwrap()
+    /// );
+    /// ```
+    #[inline]
+    pub fn new(
+        resolve: AddrsConfig,
+        retry: Retry
+    ) -> Self {
+        Self::new_with_unsafe(
+            resolve,
+            retry,
+            TCPNearChannelConfigUnsafe::default()
+        )
+    }
+
+    /// Create a new `TCPNearConnectorPartialConfig` from its components.
+    ///
+    /// The arguments of this function correspond to similarly-named
+    /// fields in the YAML format.  See documentation for details.
+    ///
+    /// # Parameters
+    ///
+    /// - `resolve`: The resolver configuration.
+    ///
+    /// - `retry`: Retry configuration for resolution.
+    ///
+    /// - `unsafe_opts`: The unsafe configuration options.
+    #[inline]
+    pub fn new_with_unsafe(
+        resolve: AddrsConfig,
+        retry: Retry,
+        unsafe_opts: TCPNearChannelConfigUnsafe
+    ) -> Self {
+        TCPResolvingNearConnectorPartialConfig {
+            unsafe_opts: unsafe_opts,
+            resolve: resolve,
+            retry: retry
+        }
+    }
+
+    /// Get the [`AddrsConfig`] for resolving names into IP addresses.
+    #[inline]
+    pub fn resolve(&self) -> &AddrsConfig {
+        &self.resolve
+    }
+
+    /// Get the [`Retry`] configuration for backoff delays for failed
+    /// connection attempt.
+    #[inline]
+    pub fn retry(&self) -> &Retry {
+        &self.retry
+    }
+
+    /// Get the unsafe options.
+    #[inline]
+    pub fn unsafe_opts(&self) -> &TCPNearChannelConfigUnsafe {
+        &self.unsafe_opts
+    }
+
+    /// Decompose this `TCPNearConnectorConfig` into its components.
+    ///
+    /// Return Value
+    ///
+    /// Returns a tuple with the following components:
+    ///
+    /// 1. The name resolution configuration.
+    ///
+    /// 1. The retry configuration for failed connection attempts.
+    ///
+    /// 1. The unsafe configuration options.
+    #[inline]
+    pub(crate) fn take(
+        self
+    ) -> (AddrsConfig, Retry, TCPNearChannelConfigUnsafe) {
+        (self.resolve, self.retry, self.unsafe_opts)
+    }
+}
+
+impl TCPNearConnectorPartialConfig {
+    /// Create a new `TCPNearConnectorPartialConfig` from its components.
+    #[inline]
+    pub fn new() -> Self {
+        Self::new_with_unsafe(TCPNearChannelConfigUnsafe::default())
+    }
+
+    /// Create a new `TCPNearConnectorPartialConfig` from its components.
+    ///
+    /// # Parameters
+    ///
+    /// - `unsafe_opts`: The unsafee configuration options.
+    #[inline]
+    pub fn new_with_unsafe(unsafe_opts: TCPNearChannelConfigUnsafe) -> Self {
+        TCPNearConnectorPartialConfig {
+            unsafe_opts: unsafe_opts
+        }
+    }
+
+    /// Get the unsafe options.
+    #[inline]
+    pub fn unsafe_opts(&self) -> &TCPNearChannelConfigUnsafe {
+        &self.unsafe_opts
+    }
+
+    /// Decompose this `TCPNearConnectorConfig` into its components.
+    ///
+    /// # Return Value
+    ///
+    /// Returns the unsafe configuration options.
+    #[inline]
+    pub(crate) fn take(self) -> TCPNearChannelConfigUnsafe {
+        self.unsafe_opts
     }
 }
 
 impl<TLS, Underlying> TLSChannelConfig<TLS, Underlying> {
-    /// Create a [TLSChannelConfig] from its components.
+    /// Create a `TLSChannelConfig` from its components.
     ///
     /// The exact nature of the arguments will depend on the
     /// instantiation of the type parameters (see
-    /// [TLSNearAcceptorConfig] and [TLSNearConnectorConfig] for
+    /// [`TLSNearAcceptorConfig`] and [`TLSNearConnectorConfig`] for
     /// details)
+    ///
+    /// # Parameters
+    ///
+    /// - `tls`: The TLS configuration.
+    ///
+    /// - `inner`: The underlying channel configuration.
+    ///
+    /// - `shutdown_retry`: The retry configuration for shutdown negotiations.
+    ///
+    /// - `shutdown_timeout`: The maximum time for shutdown negotiations.
     #[inline]
     pub fn new(
         tls: TLS,
-        underlying: Underlying
+        inner: Underlying,
+        shutdown_retry: Retry,
+        shutdown_timeout: Duration
     ) -> Self {
         TLSChannelConfig {
             tls: tls,
-            underlying: underlying
+            underlying: inner,
+            shutdown_retry: shutdown_retry,
+            shutdown_timeout: shutdown_timeout
         }
     }
 
@@ -2962,19 +5643,52 @@ impl<TLS, Underlying> TLSChannelConfig<TLS, Underlying> {
         &self.underlying
     }
 
+    /// Get the retry configuration for shutdown negotiations.
+    #[inline]
+    pub fn shutdown_retry(&self) -> &Retry {
+        &self.shutdown_retry
+    }
+
+    /// Get the maximum time for shutdown negotiations.
+    #[inline]
+    pub fn shutdown_timeout(&self) -> Duration {
+        self.shutdown_timeout
+    }
+
     /// Decompose this `TLSChannelConfig` into its components.
     ///
-    /// This will decompose into the following components, in order:
-    /// - The TLS configuration ([config](TLSChannelConfig::tls))
-    /// - The underlying channel configuration
-    ///   ([endpoint](TLSChannelConfig::endpoint))
+    /// # Return Value
+    ///
+    /// Returns a tuple with the following components:
+    ///
+    /// 1. The TLS configuration.
+    ///
+    /// 1. The underlying channel configuration.
     #[inline]
-    pub(crate) fn take(self) -> (TLS, Underlying) {
-        (self.tls, self.underlying)
+    pub(crate) fn take(self) -> (TLS, Underlying, Retry, Duration) {
+        (
+            self.tls,
+            self.underlying,
+            self.shutdown_retry,
+            self.shutdown_timeout
+        )
+    }
+
+    fn default_shutdown_retry() -> Retry {
+        Retry::TERRESTRIAL_NETWORK_DEFAULT.clone()
+    }
+
+    fn default_shutdown_timeout() -> Duration {
+        Duration::from_secs(15)
     }
 }
 
 impl UDPFarChannelConfigUnsafe {
+    /// Create a `UDPFarChannelConfigUnsafe` from its components.
+    ///
+    /// # Parameters
+    ///
+    /// - `unsafe_allow_ip_addr_creds`: Whether to allow IP address credentials.
     #[inline]
     pub fn create(unsafe_allow_ip_addr_creds: bool) -> Self {
         UDPFarChannelConfigUnsafe {
@@ -2982,6 +5696,7 @@ impl UDPFarChannelConfigUnsafe {
         }
     }
 
+    /// Get whether to allow IP address credetials.
     #[inline]
     pub fn allow_ip_addr_creds(&self) -> bool {
         self.unsafe_allow_ip_addr_creds
@@ -2998,10 +5713,14 @@ impl Default for UDPFarChannelConfigUnsafe {
 }
 
 impl UDPFarChannelConfig {
-    /// Create a new `TCPNearConnectorConfig` from its components.
+    /// Create a new `UDPFarChannelConfig` from its components.
     ///
     /// The arguments of this function correspond to similarly-named
     /// fields in the YAML format.  See documentation for details.
+    ///
+    /// # Parameters
+    ///
+    /// - `addr`: The socket to which to bind.
     ///
     /// # Examples
     ///
@@ -3013,46 +5732,44 @@ impl UDPFarChannelConfig {
     /// # use constellation_channels::config::UDPFarChannelConfigUnsafe;
     /// # use std::net::SocketAddr;
     /// #
-    /// let yaml = concat!("addr: 0.0.0.0\n",
-    ///                    "port: 5016\n");
+    /// let yaml = concat!("addr: 0.0.0.0:5016\n");
     /// let addr: SocketAddr = "0.0.0.0:5016".parse().unwrap();
     ///
     /// assert_eq!(
-    ///     UDPFarChannelConfig::new(addr.ip(), addr.port()),
-    ///     serde_yaml::from_str(yaml).unwrap()
+    ///     UDPFarChannelConfig::new(addr),
+    ///     yaml_serde::from_str(yaml).unwrap()
     /// );
     /// ```
     #[inline]
-    pub fn new(
-        addr: IpAddr,
-        port: u16
-    ) -> Self {
-        Self::new_with_unsafe(addr, port, UDPFarChannelConfigUnsafe::default())
+    pub fn new(addr: SocketAddr) -> Self {
+        Self::new_with_unsafe(addr, UDPFarChannelConfigUnsafe::default())
     }
 
+    /// Create a new `UDPFarChannelConfig` from its components.
+    ///
+    /// The arguments of this function correspond to similarly-named
+    /// fields in the YAML format.  See documentation for details.
+    ///
+    /// # Parameters
+    ///
+    /// - `addr`: The socket to which to bind.
+    ///
+    /// - `unsafe_opts`: The unsafe configuration options.
     #[inline]
     pub fn new_with_unsafe(
-        addr: IpAddr,
-        port: u16,
+        addr: SocketAddr,
         unsafe_opts: UDPFarChannelConfigUnsafe
     ) -> Self {
         UDPFarChannelConfig {
             unsafe_opts: unsafe_opts,
-            addr: addr,
-            port: port
+            addr: addr
         }
     }
 
     /// Get the IP address to which the socket will be bound.
     #[inline]
-    pub fn addr(&self) -> &IpAddr {
+    pub fn addr(&self) -> &SocketAddr {
         &self.addr
-    }
-
-    /// Get the port to which the socket will be bound.
-    #[inline]
-    pub fn port(&self) -> u16 {
-        self.port
     }
 
     /// Get the unsafe options.
@@ -3062,9 +5779,17 @@ impl UDPFarChannelConfig {
     }
 
     /// Decompose this `UDPFarChannelConfig` into its components.
+    ///
+    /// # Return Value
+    ///
+    /// Returns a tuple consisting of the following:
+    ///
+    /// 1. The socket address to which to bind.
+    ///
+    /// 1. The unsafe configuration options.
     #[inline]
-    pub(crate) fn take(self) -> (IpAddr, u16, UDPFarChannelConfigUnsafe) {
-        (self.addr, self.port, self.unsafe_opts)
+    pub(crate) fn take(self) -> (SocketAddr, UDPFarChannelConfigUnsafe) {
+        (self.addr, self.unsafe_opts)
     }
 }
 
@@ -3073,6 +5798,10 @@ impl UnixFarChannelConfig {
     ///
     /// The arguments of this function correspond to similarly-named
     /// fields in the YAML format.  See documentation for details.
+    ///
+    /// # Parameters
+    ///
+    /// - `path`: The path at which to create the Unix socket.
     ///
     /// # Examples
     ///
@@ -3088,7 +5817,7 @@ impl UnixFarChannelConfig {
     ///
     /// assert_eq!(
     ///     UnixFarChannelConfig::new(path),
-    ///     serde_yaml::from_str(yaml).unwrap()
+    ///     yaml_serde::from_str(yaml).unwrap()
     /// );
     /// ```
     #[inline]
@@ -3103,6 +5832,10 @@ impl UnixFarChannelConfig {
     }
 
     /// Decompose this `UnixFarChannelConfig` into its components.
+    ///
+    /// # Return Value
+    ///
+    /// Returns the path to the Unix socket.
     #[inline]
     pub fn take(self) -> PathBuf {
         self.path
@@ -3114,6 +5847,10 @@ impl UnixNearChannelConfig {
     ///
     /// The arguments of this function correspond to similarly-named
     /// fields in the YAML format.  See documentation for details.
+    ///
+    /// # Parameters
+    ///
+    /// - `path`: The path at which to create the Unix socket.
     ///
     /// # Examples
     ///
@@ -3129,7 +5866,7 @@ impl UnixNearChannelConfig {
     ///
     /// assert_eq!(
     ///     UnixNearChannelConfig::new(path),
-    ///     serde_yaml::from_str(yaml).unwrap()
+    ///     yaml_serde::from_str(yaml).unwrap()
     /// );
     /// ```
     #[inline]
@@ -3144,89 +5881,82 @@ impl UnixNearChannelConfig {
     }
 
     /// Decompose this `UnixNearChannelConfig` into its components.
+    ///
+    /// # Return Value
+    ///
+    /// Returns the path to the Unix socket.
     #[inline]
     pub(crate) fn take(self) -> PathBuf {
         self.path
     }
 }
 
-impl UnixNearConnectorConfig {
-    /// Create a new `UnixNearConnectorConfig` from its components.
-    ///
-    /// The arguments of this function correspond to similarly-named
-    /// fields in the YAML format.  See documentation for details.
-    ///
-    /// # Examples
-    ///
-    /// The following example shows the equivalence between this
-    /// function and parsing a YAML configuration:
-    ///
-    /// ```
-    /// # use constellation_common::retry::Retry;
-    /// # use constellation_channels::config::UnixNearChannelConfig;
-    /// # use constellation_channels::config::UnixNearConnectorConfig;
-    /// # use std::path::PathBuf;
-    /// #
-    /// let yaml = concat!("path: /var/run/test/test.sock\n",
-    ///                    "retry:\n",
-    ///                    "  factor: 100\n",
-    ///                    "  exp-base: 2.0\n",
-    ///                    "  exp-factor: 1.0\n",
-    ///                    "  exp-rounds-cap: 20\n",
-    ///                    "  linear-factor: 1.0\n",
-    ///                    "  linear-rounds-cap: 50\n",
-    ///                    "  max-random: 100\n",
-    ///                    "  addend: 50\n");
-    /// let path = PathBuf::from("/var/run/test/test.sock");
-    /// let channel = UnixNearChannelConfig::new(path);
-    /// let retry = Retry::new(100, 2.0, 1.0, 20, 1.0, Some(50), 100, 50);
-    ///
-    /// assert_eq!(
-    ///     UnixNearConnectorConfig::new(channel, retry),
-    ///     serde_yaml::from_str(yaml).unwrap()
-    /// );
-    /// ```
-    #[inline]
-    pub fn new(
-        channel: UnixNearChannelConfig,
-        retry: Retry
-    ) -> Self {
-        UnixNearConnectorConfig {
-            channel: channel,
-            retry: retry
+impl Display for CompoundFarIPChannelXfrmPeerAddr {
+    fn fmt(
+        &self,
+        f: &mut Formatter
+    ) -> Result<(), std::fmt::Error> {
+        match self {
+            CompoundFarIPChannelXfrmPeerAddr::UDP { udp } => {
+                write!(f, "udp://{}", udp)
+            }
+            CompoundFarIPChannelXfrmPeerAddr::SOCKS5 { socks5 } => {
+                write!(f, "socks5://{}", socks5)
+            }
         }
     }
+}
 
-    /// Get the underlying channel configuration.
-    #[inline]
-    pub fn channel(&self) -> &UnixNearChannelConfig {
-        &self.channel
+impl Display for CompoundFarChannelXfrmPeerAddr {
+    fn fmt(
+        &self,
+        f: &mut Formatter
+    ) -> Result<(), std::fmt::Error> {
+        match self {
+            CompoundFarChannelXfrmPeerAddr::Unix { unix } => {
+                write!(f, "unix://{}", unix)
+            }
+            CompoundFarChannelXfrmPeerAddr::IP { ip } => write!(f, "{}", ip)
+        }
     }
+}
 
-    /// Get the retry configuration
-    #[inline]
-    pub fn retry(&self) -> &Retry {
-        &self.retry
+impl Display for CompoundFarEndpoint {
+    fn fmt(
+        &self,
+        f: &mut Formatter
+    ) -> Result<(), std::fmt::Error> {
+        match self {
+            CompoundFarEndpoint::Unix { unix_datagram } => {
+                write!(f, "unix-datagram://{}", unix_datagram.to_string_lossy())
+            }
+            CompoundFarEndpoint::UDP { udp } => write!(f, "udp://{}", udp)
+        }
     }
+}
 
-    /// Decompose this `UnixNearConnectorConfig` into its components.
-    ///
-    /// This will decompose into the following components, in order:
-    /// - The channel configuration ([config](UnixNearConnectorConfig::channel))
-    /// - The retry configuration ([retry](UnixNearConnectorConfig::retry))
-    #[inline]
-    pub(crate) fn take(self) -> (UnixNearChannelConfig, Retry) {
-        (self.channel, self.retry)
+impl Display for CompoundNearEndpoint {
+    fn fmt(
+        &self,
+        f: &mut Formatter
+    ) -> Result<(), std::fmt::Error> {
+        match self {
+            CompoundNearEndpoint::Unix { unix_stream } => {
+                write!(f, "unix-stream://{}", unix_stream.to_string_lossy())
+            }
+            CompoundNearEndpoint::TCP { tcp } => write!(f, "tcp://{}", tcp)
+        }
     }
 }
 
 #[cfg(test)]
+use std::net::IpAddr;
+#[cfg(test)]
 use std::net::Ipv4Addr;
 
+#[cfg(feature = "gssapi")]
 #[cfg(test)]
 use constellation_common::config::authn::GSSAPISecurity;
-#[cfg(test)]
-use constellation_common::net::IPEndpointAddr;
 
 #[test]
 fn test_deserialize_unix_cfg() {
@@ -3234,34 +5964,19 @@ fn test_deserialize_unix_cfg() {
     let expected = UnixNearChannelConfig {
         path: PathBuf::from("/var/run/test/socket.sock")
     };
-    let actual = serde_yaml::from_str(yaml).unwrap();
-
-    assert_eq!(expected, actual)
-}
-
-#[test]
-fn test_deserialize_unix_connector_cfg() {
-    let yaml = concat!("path: \"/var/run/test/socket.sock\"\n");
-    let expected = UnixNearConnectorConfig {
-        channel: UnixNearChannelConfig {
-            path: PathBuf::from("/var/run/test/socket.sock")
-        },
-        retry: Retry::default()
-    };
-    let actual = serde_yaml::from_str(yaml).unwrap();
+    let actual = yaml_serde::from_str(yaml).unwrap();
 
     assert_eq!(expected, actual)
 }
 
 #[test]
 fn test_deserialize_tcp_cfg() {
-    let yaml = concat!("addr: 10.10.10.10\n", "port: 6000");
+    let yaml = concat!("addr: 10.10.10.10:6000");
     let expected = TCPNearAcceptorConfig {
         unsafe_opts: TCPNearChannelConfigUnsafe::default(),
-        addr: IpAddr::V4(Ipv4Addr::new(10, 10, 10, 10)),
-        port: 6000
+        addr: SocketAddr::new(IpAddr::V4(Ipv4Addr::new(10, 10, 10, 10)), 6000)
     };
-    let actual = serde_yaml::from_str(yaml).unwrap();
+    let actual = yaml_serde::from_str(yaml).unwrap();
 
     assert_eq!(expected, actual)
 }
@@ -3269,15 +5984,14 @@ fn test_deserialize_tcp_cfg() {
 #[test]
 fn test_deserialize_tcp_connector_cfg() {
     let yaml = concat!(
-        "addr: example.com\n",
-        "port: 6001\n",
+        "addr: example.com:6001\n",
         "resolve:\n",
         "  addr-policy: [ ipv6 ]\n",
         "  renewal: 3600000"
     );
-    let expected = TCPNearConnectorConfig {
+    let expected = TCPResolvingNearConnectorConfig {
         unsafe_opts: TCPNearChannelConfigUnsafe::default(),
-        endpoint: IPEndpoint::new(
+        addr: IPEndpoint::new(
             IPEndpointAddr::Name(String::from("example.com")),
             6001
         ),
@@ -3290,7 +6004,7 @@ fn test_deserialize_tcp_connector_cfg() {
         },
         retry: Retry::default()
     };
-    let actual = serde_yaml::from_str(yaml).unwrap();
+    let actual = yaml_serde::from_str(yaml).unwrap();
 
     assert_eq!(expected, actual)
 }
@@ -3305,7 +6019,7 @@ fn test_deserialize_dns_resolve() {
             retry: Retry::default()
         }
     };
-    let actual = serde_yaml::from_str(yaml).unwrap();
+    let actual = yaml_serde::from_str(yaml).unwrap();
 
     assert_eq!(expected, actual)
 }
@@ -3314,7 +6028,7 @@ fn test_deserialize_dns_resolve() {
 fn test_deserialize_none() {
     let yaml = concat!("none\n");
     let expected = SOCKS5AuthNConfig::None;
-    let actual = serde_yaml::from_str(yaml).unwrap();
+    let actual = yaml_serde::from_str(yaml).unwrap();
 
     assert_eq!(expected, actual)
 }
@@ -3326,7 +6040,7 @@ fn test_deserialize_password() {
         username: String::from("user"),
         password: String::from("password")
     };
-    let actual = serde_yaml::from_str(yaml).unwrap();
+    let actual = yaml_serde::from_str(yaml).unwrap();
 
     assert_eq!(expected, actual)
 }
@@ -3338,7 +6052,7 @@ fn test_deserialize_client_gssapi_default() {
     let expected = SOCKS5AuthNConfig::GSSAPI {
         gssapi: ClientGSSAPIConfig::default()
     };
-    let actual = serde_yaml::from_str(yaml).unwrap();
+    let actual = yaml_serde::from_str(yaml).unwrap();
 
     assert_eq!(expected, actual)
 }
@@ -3355,7 +6069,7 @@ fn test_deserialize_client_gssapi_name() {
             GSSAPISecurity::default()
         )
     };
-    let actual = serde_yaml::from_str(yaml).unwrap();
+    let actual = yaml_serde::from_str(yaml).unwrap();
 
     assert_eq!(expected, actual)
 }
@@ -3372,7 +6086,7 @@ fn test_deserialize_client_gssapi_service() {
             GSSAPISecurity::default()
         )
     };
-    let actual = serde_yaml::from_str(yaml).unwrap();
+    let actual = yaml_serde::from_str(yaml).unwrap();
 
     assert_eq!(expected, actual)
 }
@@ -3389,7 +6103,7 @@ fn test_deserialize_client_gssapi_optional_seclvl() {
             GSSAPISecurity::optional(128)
         )
     };
-    let actual = serde_yaml::from_str(yaml).unwrap();
+    let actual = yaml_serde::from_str(yaml).unwrap();
 
     assert_eq!(expected, actual)
 }
@@ -3406,7 +6120,7 @@ fn test_deserialize_client_gssapi_required_seclvl() {
             GSSAPISecurity::required(128)
         )
     };
-    let actual = serde_yaml::from_str(yaml).unwrap();
+    let actual = yaml_serde::from_str(yaml).unwrap();
 
     assert_eq!(expected, actual)
 }
@@ -3429,7 +6143,7 @@ fn test_deserialize_client_gssapi_full() {
             GSSAPISecurity::required(128)
         )
     };
-    let actual = serde_yaml::from_str(yaml).unwrap();
+    let actual = yaml_serde::from_str(yaml).unwrap();
 
     assert_eq!(expected, actual)
 }
