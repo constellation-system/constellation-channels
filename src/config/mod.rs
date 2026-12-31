@@ -5954,6 +5954,7 @@ use std::net::IpAddr;
 #[cfg(test)]
 use std::net::Ipv4Addr;
 
+#[cfg(feature = "gssapi")]
 #[cfg(test)]
 use constellation_common::config::authn::GSSAPISecurity;
 
